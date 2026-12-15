@@ -4,10 +4,9 @@
 
 ## 在线使用
 
+- 落地页：https://guyuechaocc.github.io/pcd-web-tool/
 - 点云查看：https://guyuechaocc.github.io/pcd-web-tool/viewer/
 - 外参标定：https://guyuechaocc.github.io/pcd-web-tool/calib/
-
-仓库根目录没有落地页，直接访问上面两个入口。
 
 ## 本地运行
 

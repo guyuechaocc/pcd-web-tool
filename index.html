@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <title>PCD Web Tool</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { min-height: 100%; }
+    body {
+      background: #0b0f0e; color: #d8e0dc;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 48px 20px 24px;
+    }
+    main { width: 100%; max-width: 760px; flex: 1; }
+    header { text-align: center; margin-bottom: 36px; }
+    h1 { font-size: 28px; font-weight: 600; letter-spacing: 0.5px; }
+    h1 .accent { color: #2dd4a8; }
+    .tagline { margin-top: 10px; font-size: 14px; color: #8a9a93; line-height: 1.7; }
+    .tagline .en { display: block; font-size: 12px; }
+
+    .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 640px) { .cards { grid-template-columns: 1fr; } }
+    .card {
+      display: block; padding: 20px;
+      background: #151d1a; border: 1px solid #223029; border-radius: 8px;
+      color: inherit; text-decoration: none;
+      transition: border-color 0.15s;
+    }
+    .card:hover { border-color: #2dd4a8; }
+    .card h2 { font-size: 17px; font-weight: 600; margin-bottom: 10px; }
+    .card h2 .en { color: #2dd4a8; font-size: 13px; font-weight: 500; margin-left: 6px; }
+    .card p { font-size: 13px; line-height: 1.7; }
+    .card p.en { margin-top: 6px; font-size: 12px; color: #8a9a93; }
+    .card .go { display: block; margin-top: 12px; font-size: 12px; color: #2dd4a8; }
+
+    footer { margin-top: 40px; font-size: 12px; color: #8a9a93; text-align: center; }
+    footer a { color: #8a9a93; text-decoration: none; border-bottom: 1px solid #223029; }
+    footer a:hover { color: #2dd4a8; border-color: #2dd4a8; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>PCD <span class="accent">Web Tool</span></h1>
+      <p class="tagline">
+        两个纯静态网页应用：点云查看 + 外参标定。无后端、无打包器。
+        <span class="en">Two pure-static web apps: point cloud viewing + extrinsic calibration. No backend, no bundler.</span>
+      </p>
+    </header>
+
+    <div class="cards">
+      <a class="card" href="./viewer/">
+        <h2>点云查看<span class="en">PCD Viewer</span></h2>
+        <p>拖入 .pcd（ascii / binary），单帧 / 多帧回放、着色字段切换、选点测距、相机导航。</p>
+        <p class="en">Drop .pcd files — single / multi-frame playback, color-field switching, point picking &amp; measuring, camera navigation.</p>
+        <span class="go">打开 Open →</span>
+      </a>
+      <a class="card" href="./calib/">
+        <h2>外参标定<span class="en">Extrinsic Calibration</span></h2>
+        <p>多 PCD 叠加、点对采集、Horn 四元数求解刚体变换、残差表、导出 JSON / TXT。</p>
+        <p class="en">Multi-PCD overlay, point-pair picking, Horn quaternion rigid-transform solve, residuals, JSON / TXT export.</p>
+        <span class="go">打开 Open →</span>
+      </a>
+    </div>
+  </main>
+
+  <footer>
+    <a href="https://github.com/guyuechaocc/pcd-web-tool">GitHub</a> · MIT License
+  </footer>
+</body>
+</html>
