@@ -61,7 +61,9 @@ controls.panSpeed = 2.0;      // ~match the old OrbitControls right-drag pan spe
 controls.zoomSpeed = 2.0;     // ~match the old ~5% per wheel notch
 controls.update();
 
-// range rings on the XY plane (Z-up lidar frame): 10m steps, max 400m.
+// range rings on the ground plane of the active view frame: XY when Z is up
+// (default), YZ when X is up (zForward) - setZForward() rotates the mesh.
+// Fixed metric: 10m steps, max 400m.
 // A single ground plane + fragment shader draws the rings with screen-space
 // constant width via fwidth, so they stay visible ("bold") at any zoom;
 // every 50m ring is pure white and thicker. No text labels.
@@ -1703,10 +1705,10 @@ function setImuVisible(on) {
   chkImu.checked = cfg.imu;
   saveCfg();
 }
-// switch the view frame and reset the view immediately. Only the camera
-// moves (up + home position); point data, picking and extrinsics are untouched.
-// The preset up is the starting roll reference; TrackballControls then rotates
-// it freely with the view (no fixed orbit axis).
+// switch the view frame and reset the view immediately. The camera (up + home
+// position) and the grid plane move; point data, picking and extrinsics are
+// untouched. The preset up is the starting roll reference; TrackballControls
+// then rotates it freely with the view (no fixed orbit axis).
 function setZForward(on) {
   cfg.zForward = !!on;
   if (cfg.zForward) {
@@ -1716,6 +1718,10 @@ function setZForward(on) {
     HOME_POS.set(-6, 0, 1);
     camera.up.set(0, 0, 1);
   }
+  // ground plane follows the up axis: XY (Z up) -> YZ (X up). Rotation only,
+  // never scale: the shader works in object space (position.xy), so the rings
+  // keep their fixed 10m/50m/400m metric in either frame.
+  rangeGrid.rotation.y = cfg.zForward ? Math.PI / 2 : 0;
   chkZfwd.checked = cfg.zForward;
   saveCfg();
   resetView();
