@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <link rel="stylesheet" href="dropdown.css?v=931e4e46" />
+  <link rel="stylesheet" href="web.css?v=931e4e46" />
+  <title>PCD Viewer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :focus { outline: none; }
+    html, body { height: 100%; background: #0b0f0e; color: #d8e0dc; overflow: hidden;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      /* pure visualization chrome: dragging the camera must not select HUD /
+         legend / IMU text (the point detail panel opts back in below) */
+      -webkit-user-select: none; user-select: none; }
+    #hud {
+      position: fixed; top: 0; left: 0; right: 0; height: 34px;
+      display: flex; align-items: center; gap: 18px; padding: 0 12px;
+      background: rgba(17, 23, 21, 0.85); border-bottom: 1px solid #223029;
+      font-size: 12px; z-index: 10;
+    }
+    #hud .metric { color: #8a9a93; }
+    #hud .metric b { color: #2dd4a8; font-weight: 600; font-variant-numeric: tabular-nums; }
+    #hud button:not(.tab-select *) {
+      background: #151d1a; border: 1px solid #223029; border-radius: 5px;
+      color: #d8e0dc; padding: 3px 12px; font-size: 12px; cursor: pointer;
+    }
+    #hud button:not(.tab-select *):hover { border-color: #2dd4a8; }
+    #hud-right { margin-left: auto; position: relative; display: flex; align-items: center; gap: 8px; }
+    /* icon button (fullscreen): must beat `#hud button:not(.tab-select *)`'s
+       padding, hence the `#hud button.hud-icon-btn` specificity. */
+    #hud button.hud-icon-btn {
+      /* flex: 0 0 auto - a long hud hint must never squeeze the icons below
+         28px (the measure button used to end up 21px wide in English) */
+      flex: 0 0 auto;
+      padding: 0; width: 28px; height: 24px;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    #hud button.hud-icon-btn img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+    /* config popover */
+    #config-pop {
+      position: absolute; top: 30px; right: 0; z-index: 30;
+      width: 240px; padding: 10px 12px;
+      background: rgba(17, 23, 21, 0.96);
+      border: 1px solid #223029; border-radius: 8px;
+      display: flex; flex-direction: column; gap: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+    #config-pop.hidden { display: none; }
+    .cfg-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .cfg-row > label { color: #8a9a93; font-size: 12px; white-space: nowrap; }
+    #config-pop input[type=range] {
+      background: #151d1a; border: 1px solid #223029; border-radius: 5px;
+      color: #d8e0dc; font-size: 12px; padding: 2px 6px; width: 110px; flex: 0 0 110px;
+    }
+    #cfg-color { width: 130px; }
+    #config-pop .dd--row .tab-select-trigger { font-size: 12px; padding: 3px 8px; }
+    #config-pop input[type=range] { padding: 0; accent-color: #2dd4a8; }
+    #config-pop input[type=checkbox] { accent-color: #2dd4a8; width: 16px; height: 16px; cursor: pointer; }
+    #cfg-psize-val, #cfg-mspeed-val { color: #2dd4a8; font-variant-numeric: tabular-nums; width: 28px; text-align: right; flex: 0 0 28px; }
+    /* slider rows (point size / move speed): fixed-width label so both sliders
+       start at the same x and line up vertically */
+    .cfg-slider-row { justify-content: flex-start; }
+    .cfg-slider-row > label { flex: 0 0 72px; }
+    #config-pop hr { border: none; border-top: 1px solid #223029; margin: 0; }
+
+    /* corner axis-orientation gizmo (SVG, projected each frame); bottom-center
+       so the IMU attitude indicator can own the bottom-left corner */
+    #axis-gizmo {
+      position: fixed; left: 50%; bottom: 14px; z-index: 14;
+      width: 84px; height: 84px; pointer-events: none; overflow: visible;
+      transform: translateX(-50%);
+    }
+    #axis-gizmo line { stroke-width: 2; }
+    #axis-gizmo text { font: 600 12px/1 "Segoe UI", sans-serif; paint-order: stroke; stroke: #0b0f0e; stroke-width: 3px; }
+    #axis-gizmo .ag-stub { stroke: #2a3a33; stroke-width: 1; }
+
+    /* IMU attitude indicator (bottom-left): camera-following body axes + the
+       accel vector from the status packet, with the raw accel/gyro readings.
+       accel is in m/s^2 (gravity direction; roll/pitch only, yaw unobservable),
+       gyro in rad/s. Values freeze while paused but stay at full brightness. */
+    #imu-panel {
+      position: fixed; left: 14px; bottom: 14px; z-index: 14;
+      width: 258px; padding: 5px 8px 7px;   /* label + 3 x 7ch cells, with font-metric slack */
+      background: rgba(17, 23, 21, 0.72);
+      border: 1px solid #223029; border-radius: 8px;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    #imu-panel.hidden { display: none; }
+    #imu-panel .imu-tag { display: block; text-align: center; color: #2dd4a8; font-weight: 600; font-size: 11px; margin-bottom: 5px; }
+    #imu-gizmo { display: block; width: 84px; height: 84px; margin: 0 auto; overflow: visible; }
+    #imu-gizmo line { stroke-width: 2; }
+    #imu-gizmo .imu-body-axis { stroke-width: 1.2; opacity: 0.75; }
+    #imu-gizmo text { font: 600 10px/1 "Segoe UI", sans-serif; paint-order: stroke; stroke: #0b0f0e; stroke-width: 3px; }
+    #imu-panel .imu-rows { margin-top: 2px; }
+    #imu-panel .imu-row {
+      display: flex; justify-content: space-between; gap: 6px;
+      font-family: Consolas, monospace; font-size: 10.5px; line-height: 1.6;
+      font-variant-numeric: tabular-nums;
+    }
+    #imu-panel .imu-row .ik { color: #5a6a63; white-space: nowrap; flex: 0 0 auto; }
+    #imu-panel .imu-row .iv { color: #d8e0dc; display: flex; gap: 4px; }
+    /* one fixed-width, right-aligned cell per axis: the sign column is always
+       reserved, so switching +x -> -x never shifts the digits or the decimal
+       point (no jitter). 7ch fits -99.999. */
+    #imu-panel .imu-row .iv .v { display: inline-block; width: 7ch; text-align: right; }
+
+    /* pause/resume button (in the hud, left of the fullscreen button): same
+       compact size as the other hud buttons, icons drawn in pure CSS */
+    #hud button.hud-pause-btn {
+      flex: 0 0 auto;
+      padding: 0; width: 28px; height: 24px;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    /* pause icon: two vertical bars (shown while playing) */
+    .hud-pause-btn .pause-icon { position: relative; width: 10px; height: 10px; }
+    .hud-pause-btn .pause-icon::before, .hud-pause-btn .pause-icon::after {
+      content: ''; position: absolute; top: 0;
+      width: 3px; height: 10px; background: #2dd4a8; border-radius: 1px;
+    }
+    .hud-pause-btn .pause-icon::before { left: 0; }
+    .hud-pause-btn .pause-icon::after { right: 0; }
+    /* paused state: play triangle (amber). The `#hud button...paused` specificity
+       is needed to beat `#hud button:not(...):hover`'s green border. */
+    #hud button.hud-pause-btn.paused { border-color: #e8b93e; }
+    .hud-pause-btn.paused .pause-icon::before {
+      left: 1px; width: 0; height: 0; background: transparent; border-radius: 0;
+      border-left: 9px solid #e8b93e;
+      border-top: 5px solid transparent;
+      border-bottom: 5px solid transparent;
+    }
+    .hud-pause-btn.paused .pause-icon::after { display: none; }
+
+    /* picked point info panel */
+    #point-info {
+      position: fixed; top: 44px; right: 12px; z-index: 15;
+      width: 280px; max-height: calc(100% - 130px);
+      background: rgba(17, 23, 21, 0.92);
+      border: 1px solid #223029; border-radius: 8px;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    #point-info.hidden { display: none; }
+    /* coordinates stay selectable/copyable inside the point detail panel */
+    #point-info, #point-info * { -webkit-user-select: text; user-select: text; }
+    .pi-title {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px; font-weight: 600; font-size: 12px;
+      border-bottom: 1px solid #223029;
+    }
+    #pi-close {
+      border: none; background: transparent; color: #8a9a93;
+      cursor: pointer; font-size: 13px; padding: 0 4px;
+    }
+    #pi-close:hover { color: #e5534b; }
+    #pi-body {
+      padding: 10px 12px; overflow-y: auto;
+      font-family: Consolas, monospace; font-size: 11.5px; line-height: 1.75;
+    }
+    #pi-body .pi-sec { color: #2dd4a8; font-weight: 600; margin-top: 6px; }
+    #pi-body .pi-sec:first-child { margin-top: 0; }
+    #pi-body .pi-row { display: flex; justify-content: space-between; gap: 8px; }
+    #pi-body .pi-row .pk { color: #8a9a93; }
+    #pi-body .pi-row .pv { color: #d8e0dc; word-break: break-all; text-align: right; }
+
+    /* box-select rectangle overlay */
+    #select-rect {
+      position: fixed; z-index: 18; pointer-events: none;
+      border: 1px dashed #2dd4a8; background: rgba(45, 212, 168, 0.08);
+    }
+    #select-rect.hidden { display: none; }
+
+    /* multi-lidar legend (top-left): one row per stream layer. Clicking a row
+       makes that layer the primary one (HUD / IMU / point detail follow it),
+       the checkbox hides it in the scene. */
+    #cloud-legend {
+      position: fixed; top: 44px; left: 12px; z-index: 15;
+      min-width: 170px; max-width: 260px;
+      background: rgba(17, 23, 21, 0.92);
+      border: 1px solid #223029; border-radius: 8px;
+      overflow: hidden; font-size: 12px;
+    }
+    #cloud-legend.hidden { display: none; }
+    body.measuring #cloud-legend { display: none; }  /* the measure panel owns that corner */
+    .legend-row {
+      display: flex; align-items: center; gap: 7px;
+      padding: 6px 10px; cursor: pointer; border-bottom: 1px solid #1a241f;
+    }
+    .legend-row:last-child { border-bottom: none; }
+    .legend-row:hover { background: rgba(45, 212, 168, 0.07); }
+    .legend-row.active { background: rgba(45, 212, 168, 0.14); }
+    .legend-row input[type=checkbox] { accent-color: #2dd4a8; width: 14px; height: 14px; cursor: pointer; flex: 0 0 auto; }
+    .legend-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; background: rgba(45, 212, 168, 0.55); }
+    .legend-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .legend-stats { color: #8a9a93; font-variant-numeric: tabular-nums; font-size: 11px; flex: 0 0 auto; }
+
+    /* distance measurement: readout panel (top-left) + segment midpoint label */
+    #measure-panel {
+      position: fixed; top: 44px; left: 12px; z-index: 15;
+      width: 280px;
+      background: rgba(17, 23, 21, 0.92);
+      border: 1px solid #223029; border-radius: 8px;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    #measure-panel.hidden { display: none; }
+    .mp-title {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 12px; font-weight: 600; font-size: 12px;
+      border-bottom: 1px solid #223029;
+    }
+    #mp-close {
+      border: none; background: transparent; color: #8a9a93;
+      cursor: pointer; font-size: 13px; padding: 0 4px;
+    }
+    #mp-close:hover { color: #e5534b; }
+    .mp-body {
+      padding: 8px 12px 10px;
+      font-family: Consolas, monospace; font-size: 11.5px; line-height: 1.75;
+    }
+    .mp-body .mp-dist {
+      display: flex; align-items: baseline; justify-content: space-between;
+      gap: 8px; color: #8a9a93; margin-bottom: 2px;
+    }
+    .mp-body .mp-dist b {
+      color: #2dd4a8; font-size: 17px; font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .mp-body .mp-row { display: flex; justify-content: space-between; gap: 8px; color: #8a9a93; }
+    .mp-body .mp-row span:last-child {
+      color: #d8e0dc; font-variant-numeric: tabular-nums; text-align: right;
+    }
+    /* axis deltas as three compact columns (one long row wrapped in the panel) */
+    .mp-delta {
+      display: flex; justify-content: space-between; gap: 8px;
+      margin: 1px 0 2px;
+    }
+    .mp-delta .mp-dk { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; }
+    .mp-delta .mp-dk span { color: #5a6a63; font-size: 10px; line-height: 1.35; }
+    .mp-delta .mp-dk b {
+      color: #d8e0dc; font-weight: 400; font-size: 11px; line-height: 1.5;
+      font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .mp-body .mp-pt span:last-child { color: #9fb3aa; font-size: 10.5px; }
+    #mp-hint {
+      margin-top: 6px; padding-top: 6px; border-top: 1px solid #1d2a24;
+      color: #e8b93e; font-size: 10.5px; line-height: 1.5;
+    }
+    #mp-hint.done { color: #5a6a63; }
+    #measure-label {
+      position: fixed; z-index: 14; transform: translate(-50%, -50%);
+      padding: 1px 6px; border-radius: 4px;
+      background: rgba(11, 15, 14, 0.85); border: 1px solid #2dd4a8;
+      color: #2dd4a8; font-family: Consolas, monospace; font-size: 11.5px;
+      font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none;
+    }
+    #measure-label.hidden { display: none; }
+    /* active (armed) state for icon buttons, e.g. the measure tool */
+    #hud button.hud-icon-btn.active {
+      border-color: #2dd4a8; background: #123028;
+      box-shadow: 0 0 0 1px rgba(45, 212, 168, 0.25);
+    }
+    body.measuring #canvas-wrap canvas { cursor: crosshair; }
+
+    /* selected point list */
+    #pi-summary {
+      padding: 6px 12px; font-size: 11.5px; color: #8a9a93;
+      border-bottom: 1px solid #223029; font-family: Consolas, monospace;
+    }
+    #pi-list {
+      flex: 1; overflow: auto; min-height: 60px; max-height: 40vh;
+      font-family: Consolas, monospace; font-size: 11px;
+    }
+    #pi-list table { width: 100%; border-collapse: collapse; }
+    #pi-list th, #pi-list td { padding: 2px 8px; text-align: right; white-space: nowrap; }
+    #pi-list th { color: #8a9a93; font-weight: 500; position: sticky; top: 0; background: #111715; }
+    #pi-list tbody tr { cursor: pointer; }
+    #pi-list tbody tr:hover { background: #1a2420; }
+    #pi-list tbody tr.active { background: rgba(45, 212, 168, 0.15); }
+    #pi-detail {
+      border-top: 1px solid #223029; padding: 8px 12px;
+      max-height: 45%; overflow-y: auto;
+      font-family: Consolas, monospace; font-size: 11.5px; line-height: 1.7;
+    }
+    #pi-detail.hidden { display: none; }
+    #pi-detail .pi-sec { color: #2dd4a8; font-weight: 600; margin-top: 6px; }
+    #pi-detail .pi-sec:first-child { margin-top: 0; }
+    #pi-detail .pi-row { display: flex; justify-content: space-between; gap: 8px; }
+    #pi-detail .pi-row .pk { color: #8a9a93; }
+    #pi-detail .pi-row .pv { color: #d8e0dc; text-align: right; word-break: break-all; }
+    #hud .hint { color: #5a6a63; font-size: 11px; }
+
+    /* PCD file mode: the loaded-file badge replaces the frame counter. The
+       pause button only makes sense for a multi-frame replay. */
+    .pcd-only.hidden, #hud .pcd-only.hidden { display: none; }
+    #m-pcd-file {
+      display: inline-block; max-width: 260px; overflow: hidden;
+      text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom;
+      color: #2dd4a8; font-weight: 600;
+    }
+    #pcd-status { color: #e8b93e; font-size: 11px; max-width: 320px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #pcd-status.error { color: #e5534b; }
+    body.pcd-mode #m-frame-wrap { display: none; }
+    body.pcd-mode.pcd-multi #m-frame-wrap { display: inline; }
+    body.pcd-mode #btn-pause { display: none; }
+    body.pcd-mode.pcd-multi #btn-pause { display: inline-flex; }
+    /* drag & drop hint for a .pcd file dropped anywhere on the cloud */
+    #canvas-wrap.drop-hover { box-shadow: inset 0 0 0 2px #2dd4a8; }
+
+    /* file-replay progress bar (below the hud; visible only for pcap/raw).
+       z-index below #hud (10): #config-pop expands out of the hud (which forms
+       its own stacking context) and must float over the bar, not under it. */
+    #seek-bar {
+      position: fixed; top: 34px; left: 0; right: 0; height: 30px; z-index: 9;
+      display: flex; align-items: center; gap: 10px; padding: 0 12px;
+      background: rgba(17, 23, 21, 0.85); border-bottom: 1px solid #223029;
+    }
+    #seek-bar.hidden { display: none; }
+    #seek-range { flex: 1; accent-color: #2dd4a8; cursor: pointer; }
+    #seek-text {
+      color: #2dd4a8; font-size: 12px; font-variant-numeric: tabular-nums;
+      min-width: 92px; text-align: right;
+    }
+    body.has-seek #canvas-wrap, body.has-seek #waiting { top: 64px; }
+    /* file replay inserts the seek bar (34-64px) under the HUD: push the
+       top-anchored panels below it so they do not overlap the progress bar */
+    body.has-seek #cloud-legend,
+    body.has-seek #point-info,
+    body.has-seek #measure-panel { top: 72px; }
+    body.has-seek #point-info { max-height: calc(100% - 158px); }
+
+    /* center crosshair (current view point marker) */
+    #crosshair {
+      position: fixed; left: 50%; top: calc(50% + 17px); z-index: 12;
+      width: 18px; height: 18px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      opacity: 0.35;
+      transition: opacity 0.25s;
+    }
+    #crosshair.active { opacity: 0.95; }
+    #crosshair::before, #crosshair::after {
+      content: ''; position: absolute; background: #2dd4a8;
+    }
+    #crosshair::before { left: 50%; top: 0; width: 1.5px; height: 100%; transform: translateX(-50%); }
+    #crosshair::after { top: 50%; left: 0; height: 1.5px; width: 100%; transform: translateY(-50%); }
+    #canvas-wrap { position: fixed; inset: 34px 0 0 0; }
+    #waiting {
+      position: fixed; inset: 34px 0 0 0; display: flex; align-items: center; justify-content: center;
+      color: #8a9a93; font-size: 14px; pointer-events: none;
+    }
+
+    /* scrollbar (same as main window's style.css global rule; the viewer
+       window has no style.css, so it must carry its own copy). html/body are
+       overflow:hidden, so this only hits #pi-list (x/y) and #pi-detail (y). */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-thumb { background: #26352e; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #31463c; }
+    ::-webkit-scrollbar-track { background: transparent; }
+
+    /* extrinsic transform panel: one card per lidar (xyz/rpy + matrix) */
+    #extrin-mask {
+      position: fixed; inset: 0; z-index: 130;
+      background: rgba(0, 0, 0, 0.5);
+      display: flex; align-items: center; justify-content: center;
+    }
+    #extrin-mask.hidden { display: none; }
+    #extrin-panel {
+      width: 520px; max-width: calc(100% - 40px); max-height: 76vh;
+      display: flex; flex-direction: column;
+      background: #111715; border: 1px solid #223029; border-radius: 10px;
+      overflow: hidden;
+    }
+    .extrin-title {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 11px 14px; font-weight: 600; font-size: 13px;
+      border-bottom: 1px solid #223029;
+    }
+    #extrin-close {
+      border: none; background: transparent; color: #8a9a93;
+      cursor: pointer; font-size: 14px; padding: 0 4px;
+    }
+    #extrin-close:hover { color: #e5534b; }
+    #extrin-body {
+      padding: 12px 14px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .extrin-card {
+      border: 1px solid #223029; border-radius: 8px;
+      background: #0f1513; padding: 10px 12px;
+    }
+    .extrin-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .extrin-name {
+      flex: 1 1 auto; min-width: 0; font-size: 12px; color: #d8e0dc;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .extrin-name .extrin-ip { color: #5a6a63; }
+    .extrin-state { font-size: 10.5px; padding: 1px 6px; border-radius: 8px; flex: 0 0 auto; }
+    .extrin-state.online { color: #2dd4a8; background: rgba(45, 212, 168, 0.12); }
+    .extrin-state.offline { color: #8a9a93; background: rgba(138, 154, 147, 0.12); }
+    .extrin-enable {
+      display: flex; align-items: center; gap: 5px; flex: 0 0 auto;
+      font-size: 11.5px; color: #9fb0a8; cursor: pointer; user-select: none;
+    }
+    .extrin-enable input { accent-color: #2dd4a8; cursor: pointer; }
+    .extrin-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 10px; }
+    .extrin-field {
+      display: flex; align-items: center; gap: 5px;
+      font-size: 11px; color: #8a9a93;
+    }
+    .extrin-field input {
+      width: 100%; min-width: 0; box-sizing: border-box;
+      background: #0b0f0e; border: 1px solid #223029; border-radius: 5px;
+      color: #d8e0dc; font-family: Consolas, monospace; font-size: 11.5px;
+      padding: 3px 6px;
+    }
+    .extrin-field input:focus { outline: none; border-color: #2dd4a8; }
+    .extrin-field input.bad { border-color: #e5534b; }
+    .extrin-matrix-box { margin-top: 8px; }
+    .extrin-matrix-box summary {
+      font-size: 11px; color: #8a9a93; cursor: pointer; user-select: none;
+    }
+    .extrin-matrix {
+      margin-top: 6px; width: 100%; box-sizing: border-box; min-height: 86px;
+      resize: vertical; background: #0b0f0e; border: 1px solid #223029;
+      border-radius: 5px; color: #d8e0dc; font-family: Consolas, monospace;
+      font-size: 11px; line-height: 1.5; padding: 6px 8px;
+    }
+    .extrin-matrix.bad { border-color: #e5534b; }
+    .extrin-actions { display: flex; align-items: center; justify-content: flex-end; margin-top: 8px; }
+    .extrin-actions button {
+      background: #1a241f; border: 1px solid #223029; border-radius: 5px;
+      color: #9fb0a8; font-size: 11.5px; padding: 3px 10px; cursor: pointer;
+    }
+    .extrin-actions button:hover { border-color: #2dd4a8; color: #2dd4a8; }
+    .extrin-note { font-size: 10.5px; color: #8a9a93; flex: 0 0 auto; }
+    .extrin-foot {
+      padding: 8px 14px; border-top: 1px solid #223029;
+      font-size: 11px; color: #8a9a93; min-height: 15px;
+    }
+    .extrin-foot.error { color: #e5534b; }
+    .extrin-empty { font-size: 12px; color: #8a9a93; text-align: center; padding: 18px 0; }
+    /* "T" badge on legend rows whose layer has a transform applied */
+    .legend-extrin {
+      flex: 0 0 auto; font-size: 9.5px; line-height: 1.5;
+      color: #0b0f0e; background: #2dd4a8; border-radius: 3px; padding: 0 3px;
+    }
+    /* display filter panel: non-modal, floats at the right below the hud so
+       the cloud stays draggable while editing ranges */
+    #filter-panel {
+      position: fixed; top: 44px; right: 12px; z-index: 25;
+      width: 336px; max-height: calc(100vh - 120px);
+      display: flex; flex-direction: column;
+      background: rgba(17, 23, 21, 0.96);
+      border: 1px solid #223029; border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+    #filter-panel.hidden { display: none; }
+    .fp-title {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px; border-bottom: 1px solid #223029;
+      font-size: 12.5px; color: #2dd4a8; font-weight: 600;
+    }
+    .fp-title button {
+      background: none; border: none; color: #8a9a93; cursor: pointer;
+      font-size: 12px; padding: 2px 4px;
+    }
+    .fp-title button:hover { color: #e5534b; }
+    .fp-hint { padding: 6px 12px 0; font-size: 10.5px; color: #8a9a93; line-height: 1.5; }
+    #filter-body {
+      overflow-y: auto; padding: 6px 12px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .fp-row { display: flex; align-items: center; gap: 6px; }
+    .fp-row input[type=checkbox] {
+      accent-color: #2dd4a8; width: 14px; height: 14px; cursor: pointer; flex: 0 0 auto;
+    }
+    .fp-name {
+      flex: 0 0 104px; font-size: 11px; color: #9fb0a8;
+      font-family: Consolas, monospace;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .fp-num {
+      width: 100%; min-width: 0; flex: 1 1 0;
+      background: #0b0f0e; border: 1px solid #223029; border-radius: 5px;
+      color: #d8e0dc; font-family: Consolas, monospace; font-size: 11px;
+      padding: 3px 5px;
+    }
+    .fp-num:focus { outline: none; border-color: #2dd4a8; }
+    .fp-num.bad { border-color: #e5534b; }
+    .fp-num:disabled { opacity: 0.45; }
+    /* the spin buttons would eat half of the narrow range inputs */
+    .fp-num::-webkit-inner-spin-button, .fp-num::-webkit-outer-spin-button {
+      -webkit-appearance: none; margin: 0;
+    }
+    .fp-sep { color: #5a6a63; font-size: 10px; flex: 0 0 auto; }
+    .fp-reset {
+      flex: 0 0 auto; background: none; border: none; color: #8a9a93;
+      cursor: pointer; font-size: 12px; padding: 2px 3px;
+    }
+    .fp-reset:hover { color: #2dd4a8; }
+    .fp-foot {
+      padding: 6px 12px; border-top: 1px solid #223029;
+      font-size: 10.5px; color: #8a9a93; min-height: 14px;
+    }
+    .fp-foot.error { color: #e5534b; }
+    #hud button#btn-filter.active { border-color: #2dd4a8; color: #2dd4a8; }
+    #hud button:disabled { opacity: 0.45; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <span class="metric" id="m-frame-wrap"><span data-i18n="viewer.frame">帧号</span> <b id="m-frame">-</b></span>
+    <span class="metric"><span data-i18n="viewer.points">点数</span> <b id="m-points">-</b></span>
+    <span class="metric"><span data-i18n="viewer.colorBy">着色</span> <b id="m-color">intensity</b></span>
+    <span class="metric pcd-only hidden"><span data-i18n="viewer.pcdFile">PCD</span> <b id="m-pcd-file">-</b></span>
+    <span class="hint" data-i18n="viewer.hint">暂停后单击选点，按住 Z 拖拽框选；WASD移动，QE顺/逆时针翻滚，方向键视角调整，空格暂停/继续. F11 全屏</span>
+    <div id="hud-right">
+      <button id="btn-open">打开文件</button>
+      <span id="pcd-status" class="pcd-only hidden"></span>
+      <button id="btn-pcd-clear" class="pcd-only hidden" data-i18n-title="viewer.closePcd" title="关闭 PCD 文件">✕</button>
+      <button id="btn-pause" class="hud-pause-btn" data-i18n-title="viewer.pause" title="暂停">
+        <span class="pause-icon"></span>
+      </button>
+      <button id="btn-fullscreen" class="hud-icon-btn" data-i18n-title="viewer.fullscreen">
+        <img src="assets/full.png" alt="" draggable="false" />
+      </button>
+      <button id="btn-measure" class="hud-icon-btn" data-i18n-title="viewer.measure" title="测距">
+        <img src="assets/measure.png" alt="" draggable="false" />
+      </button>
+      <button id="btn-config" data-i18n="viewer.config">配置</button>
+      <button id="btn-extrin" data-i18n="viewer.extrin">外参</button>
+      <button id="btn-filter" data-i18n="viewer.filter">过滤</button>
+      <button id="btn-reset" data-i18n="viewer.reset">重置视角</button>
+      <button id="btn-lang">EN</button>
+      <div id="config-pop" class="hidden">
+        <div class="cfg-row">
+          <label data-i18n="viewer.colorField">着色字段</label>
+          <div id="cfg-color"></div>
+        </div>
+        <div class="cfg-row cfg-slider-row">
+          <label data-i18n="viewer.pointSize">点大小</label>
+          <input type="range" id="cfg-psize" min="1" max="5" step="1" value="2" />
+          <span id="cfg-psize-val">2</span>
+        </div>
+        <div class="cfg-row cfg-slider-row">
+          <label data-i18n="viewer.moveSpeed">移动速度</label>
+          <input type="range" id="cfg-mspeed" min="0.1" max="15" step="0.1" value="8" />
+          <span id="cfg-mspeed-val">8.0</span>
+        </div>
+        <hr />
+        <div class="cfg-row">
+          <label data-i18n="viewer.rangeGrid">距离网格(10m)</label>
+          <input type="checkbox" id="cfg-grid" checked />
+        </div>
+        <div class="cfg-row">
+          <label data-i18n="viewer.axes">坐标轴方向</label>
+          <input type="checkbox" id="cfg-axes" checked />
+        </div>
+        <div class="cfg-row" data-i18n-title="viewer.zForwardHint">
+          <label data-i18n="viewer.zForward">雷达坐标系</label>
+          <input type="checkbox" id="cfg-zfwd" />
+        </div>
+        <div class="cfg-row web-hide">
+          <label data-i18n="viewer.imuPanel">IMU 指示器</label>
+          <input type="checkbox" id="cfg-imu" checked />
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- file-replay progress bar: shown only while a pcap/raw replay is live -->
+  <div id="seek-bar" class="hidden">
+    <input type="range" id="seek-range" min="0" max="0" step="1" value="0" aria-label="replay progress" />
+    <span id="seek-text">- / -</span>
+  </div>
+  <svg id="axis-gizmo"></svg>
+  <!-- IMU attitude indicator (bottom-left): body axes + accel vector + readings -->
+  <div id="imu-panel" class="hidden">
+    <span class="imu-tag" data-i18n="viewer.imu">IMU</span>
+    <svg id="imu-gizmo" viewBox="-42 -42 84 84"></svg>
+    <div class="imu-rows">
+      <div class="imu-row">
+        <span class="ik" data-i18n="viewer.imuAccel">加速度 (m/s²)</span>
+        <span class="iv" id="imu-accel">
+          <span class="v">-</span><span class="v">-</span><span class="v">-</span>
+        </span>
+      </div>
+      <div class="imu-row">
+        <span class="ik" data-i18n="viewer.imuGyro">角速度 (rad/s)</span>
+        <span class="iv" id="imu-gyro">
+          <span class="v">-</span><span class="v">-</span><span class="v">-</span>
+        </span>
+      </div>
+    </div>
+  </div>
+  <!-- center crosshair: marks the current view point, visible while navigating -->
+  <div id="crosshair"></div>
+  <!-- box-select rectangle overlay -->
+  <div id="select-rect" class="hidden"></div>
+  <!-- distance measurement: two picked points + midpoint label -->
+  <div id="measure-panel" class="hidden">
+    <div class="mp-title">
+      <span data-i18n="viewer.measure">测距</span>
+      <button id="mp-close">✕</button>
+    </div>
+    <div class="mp-body">
+      <div class="mp-dist">
+        <span data-i18n="viewer.measureDist">距离</span><b id="mp-dist">-</b>
+      </div>
+      <div class="mp-row">
+        <span data-i18n="viewer.measureHoriz">水平距离</span><span id="mp-h">-</span>
+      </div>
+      <div class="mp-delta">
+        <span class="mp-dk"><span>Δx</span><b id="mp-dx">-</b></span>
+        <span class="mp-dk"><span>Δy</span><b id="mp-dy">-</b></span>
+        <span class="mp-dk"><span>Δz</span><b id="mp-dz">-</b></span>
+      </div>
+      <div class="mp-row mp-pt"><span>A</span><span id="mp-a">-</span></div>
+      <div class="mp-row mp-pt"><span>B</span><span id="mp-b">-</span></div>
+      <div id="mp-hint" data-i18n="viewer.measurePick1">点击点云选择第一个点</div>
+    </div>
+  </div>
+  <div id="measure-label" class="hidden"></div>
+  <!-- multi-lidar legend: one row per stream layer (checkbox + color + label) -->
+  <div id="cloud-legend" class="hidden"></div>
+  <!-- selected point list panel -->
+  <div id="point-info" class="hidden">
+    <div class="pi-title">
+      <span id="pi-heading">已选 0 点</span>
+      <button id="pi-close">✕</button>
+    </div>
+    <div id="pi-summary"></div>
+    <div id="pi-list"></div>
+    <div id="pi-detail" class="hidden"></div>
+  </div>
+  <!-- extrinsic transform: per-lidar xyz/rpy or matrix, applied to the display -->
+  <div id="extrin-mask" class="hidden">
+    <div id="extrin-panel">
+      <div class="extrin-title">
+        <span data-i18n="extrin.title">外参变换</span>
+        <button id="extrin-close">✕</button>
+      </div>
+      <div id="extrin-body"></div>
+      <div class="extrin-foot" id="extrin-status"></div>
+    </div>
+  </div>
+  <!-- display filters: one [min,max] range row per field, AND-combined; the
+       field list follows the data source (stream fields / PCD file fields) -->
+  <div id="filter-panel" class="hidden">
+    <div class="fp-title">
+      <span data-i18n="filter.title">点云过滤</span>
+      <button id="filter-close">✕</button>
+    </div>
+    <div class="fp-hint" data-i18n="filter.hint">勾选启用；仅显示范围内（含边界）的点，多字段同时生效</div>
+    <div id="filter-body"></div>
+    <div class="fp-foot" id="filter-status"></div>
+  </div>
+  <div id="canvas-wrap"></div>
+  <div id="waiting">拖入 .pcd 文件，或点击右上角「打开文件」</div>
+  <input type="file" id="file-input" accept=".pcd" hidden />
+  <script src="i18n.js?v=931e4e46"></script>
+  <script src="dropdown.js?v=931e4e46"></script>
+  <script src="filedrop.js?v=931e4e46"></script>
+  <script src="calib-math.js?v=931e4e46"></script>
+  <script src="api-shim.js?v=931e4e46"></script>
+  <script src="web-boot.js?v=931e4e46"></script>
+  <script type="module" src="viewer.js?v=931e4e46"></script>
+</body>
+</html>

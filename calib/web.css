@@ -1,0 +1,21 @@
+/* Web-only adjustments on top of the shared calib.html styles.
+   The DOM is kept intact (calib.js binds to every element by id); lidar-only
+   chrome is hidden here instead of being removed. */
+
+/* "capture from lidar" needs a live radar stream: impossible on a static page.
+   The api-shim also stubs capture() to {none:true} as a second line of defense. */
+#btn-capture { display: none !important; }
+
+/* language toggle: compact like the other HUD buttons */
+#btn-lang { min-width: 34px; }
+
+/* toast (window.__webToast, parity with the viewer page) */
+#web-toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  z-index: 200; max-width: 80vw;
+  background: rgba(17, 23, 21, 0.95);
+  border: 1px solid #e8b93e; border-radius: 8px;
+  color: #e8b93e; padding: 8px 16px; font-size: 12.5px;
+  opacity: 0; transition: opacity 0.25s; pointer-events: none;
+}
+#web-toast.show { opacity: 1; }
