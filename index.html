@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <link rel="icon" type="image/jpeg" href="assets/favicon.jpeg?v=255683b7" />
   <title>PCD Web Tool</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -46,16 +47,16 @@
     <header>
       <h1>PCD <span class="accent">Web Tool</span></h1>
       <p class="tagline">
-        两个纯静态网页应用：点云查看 + 外参标定。无后端、无打包器。
-        <span class="en">Two pure-static web apps: point cloud viewing + extrinsic calibration. No backend, no bundler.</span>
+        两个纯静态网页应用：点云查看（PCD / inno_pc）+ 外参标定。无后端、无打包器。
+        <span class="en">Two pure-static web apps: point cloud viewing (PCD / inno_pc) + extrinsic calibration. No backend, no bundler.</span>
       </p>
     </header>
 
     <div class="cards">
       <a class="card" href="./viewer/">
         <h2>点云查看<span class="en">PCD Viewer</span></h2>
-        <p>拖入 .pcd（ascii / binary），单帧 / 多帧回放、着色字段切换、选点测距、相机导航。</p>
-        <p class="en">Drop .pcd files — single / multi-frame playback, color-field switching, point picking &amp; measuring, camera navigation.</p>
+        <p>拖入 .pcd（ascii / binary）或 Seyond .inno_pc，单帧 / 多帧回放、着色字段切换、选点测距、相机导航。</p>
+        <p class="en">Drop .pcd or Seyond .inno_pc files — single / multi-frame playback, color-field switching, point picking &amp; measuring, camera navigation.</p>
         <span class="go">打开 Open →</span>
       </a>
       <a class="card" href="./calib/">

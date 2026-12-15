@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
-  <link rel="stylesheet" href="dropdown.css?v=931e4e46" />
-  <link rel="stylesheet" href="web.css?v=931e4e46" />
+  <link rel="stylesheet" href="dropdown.css?v=255683b7" />
+  <link rel="stylesheet" href="web.css?v=255683b7" />
   <title>PCD Viewer</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -515,12 +515,12 @@
     <span class="metric" id="m-frame-wrap"><span data-i18n="viewer.frame">帧号</span> <b id="m-frame">-</b></span>
     <span class="metric"><span data-i18n="viewer.points">点数</span> <b id="m-points">-</b></span>
     <span class="metric"><span data-i18n="viewer.colorBy">着色</span> <b id="m-color">intensity</b></span>
-    <span class="metric pcd-only hidden"><span data-i18n="viewer.pcdFile">PCD</span> <b id="m-pcd-file">-</b></span>
+    <span class="metric pcd-only hidden"><span data-i18n="viewer.pcdFile">文件</span> <b id="m-pcd-file">-</b></span>
     <span class="hint" data-i18n="viewer.hint">暂停后单击选点，按住 Z 拖拽框选；WASD移动，QE顺/逆时针翻滚，方向键视角调整，空格暂停/继续. F11 全屏</span>
     <div id="hud-right">
       <button id="btn-open">打开文件</button>
       <span id="pcd-status" class="pcd-only hidden"></span>
-      <button id="btn-pcd-clear" class="pcd-only hidden" data-i18n-title="viewer.closePcd" title="关闭 PCD 文件">✕</button>
+      <button id="btn-pcd-clear" class="pcd-only hidden" data-i18n-title="viewer.closePcd" title="关闭点云文件">✕</button>
       <button id="btn-pause" class="hud-pause-btn" data-i18n-title="viewer.pause" title="暂停">
         <span class="pause-icon"></span>
       </button>
@@ -658,14 +658,14 @@
     <div class="fp-foot" id="filter-status"></div>
   </div>
   <div id="canvas-wrap"></div>
-  <div id="waiting">拖入 .pcd 文件，或点击右上角「打开文件」</div>
-  <input type="file" id="file-input" accept=".pcd" hidden />
-  <script src="i18n.js?v=931e4e46"></script>
-  <script src="dropdown.js?v=931e4e46"></script>
-  <script src="filedrop.js?v=931e4e46"></script>
-  <script src="calib-math.js?v=931e4e46"></script>
-  <script src="api-shim.js?v=931e4e46"></script>
-  <script src="web-boot.js?v=931e4e46"></script>
-  <script type="module" src="viewer.js?v=931e4e46"></script>
+  <div id="waiting">拖入 .pcd / .inno_pc 文件，或点击右上角「打开文件」</div>
+  <input type="file" id="file-input" accept=".pcd,.inno_pc" hidden />
+  <script src="i18n.js?v=255683b7"></script>
+  <script src="dropdown.js?v=255683b7"></script>
+  <script src="filedrop.js?v=255683b7"></script>
+  <script src="calib-math.js?v=255683b7"></script>
+  <script src="api-shim.js?v=255683b7"></script>
+  <script src="web-boot.js?v=255683b7"></script>
+  <script type="module" src="viewer.js?v=255683b7"></script>
 </body>
 </html>

@@ -57,14 +57,18 @@
     });
   }
 
-  function spawnPcdWorker() {
+  function spawnPcdWorker(kind) {
     // forward the index.html cache-bust query (?v=content hash) so the
     // worker and its importScripts('pcd.js') are re-fetched after an update
     // instead of running heuristic-cached stale code
     const tag = document.querySelector('script[src^="viewer.js"]');
     const qi = tag ? tag.src.indexOf('?') : -1;
     const vq = qi >= 0 ? tag.src.slice(qi) : '';
-    const worker = new Worker(new URL('pcd-web-worker.js' + vq, document.baseURI).href);
+    // .inno_pc runs in a MODULE worker (seyond-parser is an ES module);
+    // .pcd keeps the classic worker + importScripts + CJS shims
+    const file = kind === 'inno' ? 'inno-web-worker.js' : 'pcd-web-worker.js';
+    const url = new URL(file + vq, document.baseURI).href;
+    const worker = kind === 'inno' ? new Worker(url, { type: 'module' }) : new Worker(url);
     worker.onmessage = (e) => {
       const msg = e.data;
       const p = msg && pcdPending.get(msg.id);
@@ -332,8 +336,8 @@
       file = input;
       name = input.name;
     }
-    if (!name || !/\.pcd$/i.test(name)) {
-      return { ok: false, error: 'not a .pcd file' };
+    if (!name || (!/\.pcd$/i.test(name) && !/\.inno_pc$/i.test(name))) {
+      return { ok: false, error: 'not a .pcd / .inno_pc file' };
     }
     if (!file) {
       return { ok: false, error: 'file handle lost: ' + name };
@@ -343,7 +347,7 @@
     const epoch = pcdLoadEpoch;
     const superseded = () => epoch !== pcdLoadEpoch;
 
-    const worker = spawnPcdWorker();
+    const worker = spawnPcdWorker(/\.inno_pc$/i.test(name) ? 'inno' : 'pcd');
     let opened;
     try {
       opened = await pcdPost(worker, { type: 'open', file });

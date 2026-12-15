@@ -1238,8 +1238,11 @@ function onPcdMeta(meta) {
   extrinBtn.title = t('extrin.pcdDisabled');
   closeExtrinPanel();
   resetFilterPanel();   // another source: the panel rebuilds with the file fields
-  pcdFileEl.textContent = meta.fileName;
-  pcdFileEl.title = meta.fileName;
+  // .inno_pc carries a lidar model name (meta.lidarName): show it beside the
+  // file name so the source device is visible at a glance
+  const fileLabel = meta.lidarName ? `${meta.fileName} · ${meta.lidarName}` : meta.fileName;
+  pcdFileEl.textContent = fileLabel;
+  pcdFileEl.title = fileLabel;
 
   // multi-frame: the replay bar doubles as the frame selector
   if (pcdMulti) {

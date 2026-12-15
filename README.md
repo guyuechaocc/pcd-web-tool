@@ -1,6 +1,6 @@
 # PCD Web Tool
 
-两个纯静态网页应用：**点云查看** + **外参标定**。无后端、无打包器、无第三方库（three.js 除外，MIT）。
+纯静态网页应用：**点云查看**（PCD / inno_pc）+ **外参标定**。无后端、无打包器、无第三方库（three.js 除外，MIT）。
 
 ## 在线使用
 
@@ -18,21 +18,25 @@ python3 -m http.server 8080
 # 或          http://127.0.0.1:8080/calib/
 ```
 
-每个文件夹**自包含、可独立部署**——只把 `viewer/` 或 `calib/` 单独丢到 GitHub Pages / nginx / 任意静态服务器即可。
+`calib/` **自包含、可独立部署**；`viewer/` 依赖同级的 `seyond-parser/`（inno_pc 解析库），部署时需保留目录结构。
 
 ## 功能
 
-### viewer/ — PCD 点云查看
+### viewer/ — 点云查看（PCD / inno_pc）
 
-拖入 `.pcd`（ascii / binary），静态单帧 + 多帧 10 Hz 回放（暂停/进度条），着色字段切换（含 rgb 真彩）、字段过滤、单击选点 / Z 框选 / 测距 / 点详情（文件原始坐标）、相机导航（WASD / 方向键 / Q/E）、中英切换。
+拖入 `.pcd`（ascii / binary）或 Seyond `.inno_pc`（7 种雷达型号，HUD 显示型号），静态单帧 + 多帧 10 Hz 回放（暂停/进度条），着色字段切换（含 rgb 真彩）、字段过滤、单击选点 / Z 框选 / 测距 / 点详情（文件原始坐标）、相机导航（WASD / 方向键 / Q/E）、中英切换。
 
 ### calib/ — 外参标定
 
 多 PCD 按文件坐标叠加（首文件中心作共享原点）、单击采集点对 / 手动输入、Horn 四元数求解刚体变换（≥3 对）、矩阵 ⇄ xyz/rpy 双向同步（rpy = ZYX 内旋、度）、逐云变换预览、残差表、导出 JSON / TXT（浏览器下载）。上限 8 朵云 / 总点数 20M。
 
+### seyond-parser/ — .inno_pc 解析库
+
+零依赖 ES module 解析库，与 lite SDK `pcd_saver` 输出逐点一致（含 NPS 毫米级校正）。详见 [seyond-parser/README.md](seyond-parser/README.md)。
+
 ## 技术
 
-原生 HTML/CSS/JS；three.js r185（`vendor/`，MIT）；PCD 解析为零依赖自研实现，跑在 Web Worker 里（大文件不阻塞 UI）。
+原生 HTML/CSS/JS；three.js r185（`vendor/`，MIT）；PCD 解析为零依赖自研实现，跑在 Web Worker 里（大文件不阻塞 UI）；inno_pc 解析为独立库 `seyond-parser/`（零依赖 ES module），跑在 module worker 里。
 
 ## 许可证
 

@@ -6,15 +6,15 @@
   const WEB_TEXT = {
     zh: {
       open: '打开文件',
-      openTitle: '选择 .pcd 文件',
-      waiting: '拖入 .pcd 文件，或点击右上角「打开文件」',
+      openTitle: '选择 .pcd / .inno_pc 文件',
+      waiting: '拖入 .pcd / .inno_pc 文件，或点击右上角「打开文件」',
       langBtn: 'EN',
       langTitle: 'Switch to English',
     },
     en: {
       open: 'Open File',
-      openTitle: 'Choose a .pcd file',
-      waiting: 'Drop a .pcd file here, or click "Open File" in the top right',
+      openTitle: 'Choose a .pcd / .inno_pc file',
+      waiting: 'Drop a .pcd / .inno_pc file here, or click "Open File" in the top right',
       langBtn: '中',
       langTitle: '切换到中文',
     },
@@ -58,15 +58,15 @@
     }
   }
 
-  // a .pcd dropped OUTSIDE the cloud area (e.g. on the HUD) still loads:
-  // FileDrop only covers #canvas-wrap, and viewer.js's window-level handler
-  // only routes replay files. Drops on the wrap itself never reach this
-  // listener (FileDrop stops propagation).
+  // a .pcd / .inno_pc dropped OUTSIDE the cloud area (e.g. on the HUD) still
+  // loads: FileDrop only covers #canvas-wrap, and viewer.js's window-level
+  // handler only routes replay files. Drops on the wrap itself never reach
+  // this listener (FileDrop stops propagation).
   window.addEventListener('drop', (e) => {
     const files = e.dataTransfer && e.dataTransfer.files ? [...e.dataTransfer.files] : [];
     if (files.length !== 1) return;
     const f = files[0];
-    if (!/\.pcd$/i.test(f.name || '')) return;
+    if (!/\.(pcd|inno_pc)$/i.test(f.name || '')) return;
     if (wrap.contains(e.target)) return;
     e.preventDefault();
     dropFileOnWrap(f);
