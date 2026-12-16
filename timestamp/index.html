@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <link rel="icon" type="image/jpeg" href="../assets/favicon.jpeg?v=255683b7" />
+  <title>UTC Timestamp Converter</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { min-height: 100%; }
+    body {
+      background: #0b0f0e; color: #d8e0dc;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 28px 20px 24px; font-size: 13px;
+    }
+    main { width: 100%; max-width: 760px; flex: 1; }
+
+    .top-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+    .top-row a { color: #8a9a93; text-decoration: none; font-size: 12px; }
+    .top-row a:hover { color: #2dd4a8; }
+
+    header { text-align: center; margin-bottom: 26px; }
+    h1 { font-size: 24px; font-weight: 600; letter-spacing: 0.5px; }
+    h1 .accent { color: #2dd4a8; font-size: 16px; font-weight: 500; margin-left: 8px; }
+    .tagline { margin-top: 8px; font-size: 13px; color: #8a9a93; line-height: 1.7; }
+
+    button {
+      background: #151d1a; border: 1px solid #223029; border-radius: 5px;
+      color: #d8e0dc; padding: 4px 12px; font-size: 12px; cursor: pointer;
+    }
+    button:hover { border-color: #2dd4a8; }
+    input[type=text], select {
+      background: #151d1a; border: 1px solid #223029; border-radius: 4px;
+      color: #d8e0dc; font-size: 13px; padding: 6px 10px;
+    }
+    input[type=text] { font-family: Consolas, monospace; }
+    input[type=text]:focus, select:focus { border-color: #2dd4a8; outline: none; }
+    select { cursor: pointer; }
+
+    .panel {
+      background: #151d1a; border: 1px solid #223029; border-radius: 8px;
+      padding: 16px 18px; margin-bottom: 16px;
+    }
+    .panel-head { display: flex; align-items: baseline; gap: 8px; font-weight: 600; font-size: 14px; margin-bottom: 12px; }
+    .panel-head .en { color: #2dd4a8; font-size: 12px; font-weight: 500; }
+
+    .in-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .in-row input[type=text] { flex: 1; min-width: 220px; }
+    .mode-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+
+    .out-grid {
+      display: grid; grid-template-columns: 120px minmax(0, 1fr) auto;
+      gap: 7px 12px; align-items: center;
+    }
+    .out-label { color: #8a9a93; font-size: 12px; white-space: nowrap; }
+    .out-val {
+      font-family: Consolas, monospace; font-size: 13px; color: #d8e0dc;
+      font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+    }
+    .out-val.accent { color: #2dd4a8; }
+    .mini-btn { padding: 1px 8px; font-size: 11px; color: #8a9a93; }
+    .mini-btn:hover { color: #7ef2cf; }
+    .mini-btn.ok { color: #2dd4a8; border-color: #2dd4a8; }
+    .mini-btn.bad { color: #e5534b; border-color: #e5534b; }
+
+    .detected { color: #8a9a93; font-size: 11px; min-height: 15px; margin-bottom: 6px; }
+    .err { color: #e5534b; font-size: 12px; margin-bottom: 8px; line-height: 1.6; }
+    .err.hidden { display: none; }
+    .hint { color: #5a6a63; font-size: 11px; line-height: 1.6; margin-top: 10px; }
+
+    footer { margin-top: 24px; font-size: 12px; color: #8a9a93; text-align: center; }
+    footer a { color: #8a9a93; text-decoration: none; border-bottom: 1px solid #223029; }
+    footer a:hover { color: #2dd4a8; border-color: #2dd4a8; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="top-row">
+      <a href="../" data-i18n="ts.back">← 返回首页</a>
+      <button id="btn-lang">EN</button>
+    </div>
+
+    <header>
+      <h1><span data-i18n="ts.title">UTC 时间戳转换</span><span class="accent" data-i18n="ts.titleSub">Timestamp Converter</span></h1>
+      <p class="tagline" data-i18n="ts.tagline">时间戳 ⇄ 日期时间双向转换，支持秒 / 毫秒 / 微秒 / 纳秒，BigInt 保证纳秒级精度不丢失。</p>
+    </header>
+
+    <section class="panel">
+      <div class="panel-head"><span data-i18n="ts.now">当前时间</span><span class="en" data-i18n="ts.nowSub">Now</span></div>
+      <div class="out-grid">
+        <span class="out-label" data-i18n="ts.utc">UTC</span>
+        <span class="out-val" id="now-utc">—</span>
+        <button class="mini-btn" data-copy="now-utc" data-i18n="ts.copy">复制</button>
+        <span class="out-label" data-i18n="ts.local">本地</span>
+        <span class="out-val" id="now-local">—</span>
+        <button class="mini-btn" data-copy="now-local" data-i18n="ts.copy">复制</button>
+        <span class="out-label" data-i18n="ts.tsSec">时间戳 (s)</span>
+        <span class="out-val accent" id="now-ts">—</span>
+        <button class="mini-btn" data-copy="now-ts" data-i18n="ts.copy">复制</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><span data-i18n="ts.ts2date">时间戳 → 时间</span><span class="en" data-i18n="ts.ts2dateSub">Timestamp → Date</span></div>
+      <div class="in-row">
+        <input type="text" id="ts-input" spellcheck="false" autocomplete="off"
+               data-i18n-placeholder="ts.tsPlaceholder" placeholder="输入时间戳，如 1797412200123" />
+        <select id="ts-unit" data-i18n-title="ts.unit">
+          <option value="auto" data-i18n="ts.auto">自动识别</option>
+          <option value="s" data-i18n="ts.unitS">秒 (s)</option>
+          <option value="ms" data-i18n="ts.unitMs">毫秒 (ms)</option>
+          <option value="us" data-i18n="ts.unitUs">微秒 (µs)</option>
+          <option value="ns" data-i18n="ts.unitNs">纳秒 (ns)</option>
+        </select>
+      </div>
+      <div class="detected" id="ts-detected"></div>
+      <div class="err hidden" id="ts-err"></div>
+      <div class="out-grid">
+        <span class="out-label" data-i18n="ts.utc">UTC</span>
+        <span class="out-val" id="out-utc">—</span>
+        <button class="mini-btn" data-copy="out-utc" data-i18n="ts.copy">复制</button>
+        <span class="out-label" data-i18n="ts.local">本地</span>
+        <span class="out-val" id="out-local">—</span>
+        <button class="mini-btn" data-copy="out-local" data-i18n="ts.copy">复制</button>
+        <span class="out-label" data-i18n="ts.relative">相对时间</span>
+        <span class="out-val" id="out-rel">—</span>
+        <span></span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><span data-i18n="ts.date2ts">时间 → 时间戳</span><span class="en" data-i18n="ts.date2tsSub">Date → Timestamp</span></div>
+      <div class="in-row">
+        <input type="text" id="date-input" spellcheck="false" autocomplete="off"
+               data-i18n-placeholder="ts.datePlaceholder" placeholder="如 2026-12-16 08:30:00.123456789" />
+        <button id="btn-now" data-i18n="ts.nowBtn">现在</button>
+      </div>
+      <div class="mode-row">
+        <span class="out-label" data-i18n="ts.modeLabel">无时区后缀时按</span>
+        <select id="date-mode">
+          <option value="utc" data-i18n="ts.asUtc">UTC 解释</option>
+          <option value="local" data-i18n="ts.asLocal">本地时区解释</option>
+        </select>
+      </div>
+      <div class="err hidden" id="date-err"></div>
+      <div class="out-grid">
+        <span class="out-label" data-i18n="ts.unitS">秒 (s)</span>
+        <span class="out-val" id="out-s">—</span>
+        <button class="mini-btn" data-copy="out-s" data-i18n="ts.copy">复制</button>
+        <span class="out-label" data-i18n="ts.unitMs">毫秒 (ms)</span>
+        <span class="out-val" id="out-ms">—</span>
+        <button class="mini-btn" data-copy="out-ms" data-i18n="ts.copy">复制</button>
+        <span class="out-label" data-i18n="ts.unitUs">微秒 (µs)</span>
+        <span class="out-val" id="out-us">—</span>
+        <button class="mini-btn" data-copy="out-us" data-i18n="ts.copy">复制</button>
+        <span class="out-label" data-i18n="ts.unitNs">纳秒 (ns)</span>
+        <span class="out-val accent" id="out-ns">—</span>
+        <button class="mini-btn" data-copy="out-ns" data-i18n="ts.copy">复制</button>
+      </div>
+      <div class="hint" data-i18n="ts.hint">支持 ISO 8601（T 或空格分隔），小数秒最多 9 位；带 Z 或 ±HH:MM 后缀时按后缀时区解释。</div>
+    </section>
+  </main>
+
+  <footer>
+    <a href="https://github.com/guyuechaocc/pcd-web-tool">GitHub</a> · MIT License
+  </footer>
+
+  <script src="i18n.js?v=1"></script>
+  <script src="timestamp.js?v=1"></script>
+</body>
+</html>

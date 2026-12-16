@@ -22,7 +22,7 @@
     .tagline { margin-top: 10px; font-size: 14px; color: #8a9a93; line-height: 1.7; }
     .tagline .en { display: block; font-size: 12px; }
 
-    .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
     @media (max-width: 640px) { .cards { grid-template-columns: 1fr; } }
     .card {
       display: block; padding: 20px;
@@ -47,8 +47,8 @@
     <header>
       <h1>PCD <span class="accent">Web Tool</span></h1>
       <p class="tagline">
-        两个纯静态网页应用：点云查看（PCD / inno_pc）+ 外参标定。无后端、无打包器。
-        <span class="en">Two pure-static web apps: point cloud viewing (PCD / inno_pc) + extrinsic calibration. No backend, no bundler.</span>
+        三个纯静态网页应用：点云查看（PCD / inno_pc）+ 外参标定 + UTC 时间戳转换。无后端、无打包器。
+        <span class="en">Three pure-static web apps: point cloud viewing (PCD / inno_pc), extrinsic calibration + UTC timestamp conversion. No backend, no bundler.</span>
       </p>
     </header>
 
@@ -63,6 +63,12 @@
         <h2>外参标定<span class="en">Extrinsic Calibration</span></h2>
         <p>多 PCD 叠加、点对采集、Horn 四元数求解刚体变换、残差表、导出 JSON / TXT。</p>
         <p class="en">Multi-PCD overlay, point-pair picking, Horn quaternion rigid-transform solve, residuals, JSON / TXT export.</p>
+        <span class="go">打开 Open →</span>
+      </a>
+      <a class="card" href="./timestamp/">
+        <h2>UTC 时间戳转换<span class="en">Timestamp Converter</span></h2>
+        <p>时间戳 ⇄ 日期时间双向转换，秒 / 毫秒 / 微秒 / 纳秒全支持，BigInt 纳秒级精度，实时当前时间、单位自动识别。</p>
+        <p class="en">Bidirectional timestamp ⇄ date conversion, s / ms / µs / ns with BigInt nanosecond precision, live current time, auto unit detection.</p>
         <span class="go">打开 Open →</span>
       </a>
     </div>
