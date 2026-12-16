@@ -1,43 +1,43 @@
 # PCD Web Tool
 
-纯静态网页应用：**点云查看**（PCD / inno_pc）+ **外参标定**。无后端、无打包器、无第三方库（three.js 除外，MIT）。
+Pure static web app: **point cloud viewing** (PCD / inno_pc) + **extrinsic calibration**. No backend, no bundler, no third-party libraries (except three.js, MIT).
 
-## 在线使用
+## Try it online
 
-- 落地页：https://guyuechaocc.github.io/pcd-web-tool/
-- 点云查看：https://guyuechaocc.github.io/pcd-web-tool/viewer/
-- 外参标定：https://guyuechaocc.github.io/pcd-web-tool/calib/
+- Landing page: https://guyuechaocc.github.io/pcd-web-tool/
+- Point cloud viewer: https://guyuechaocc.github.io/pcd-web-tool/viewer/
+- Extrinsic calibration: https://guyuechaocc.github.io/pcd-web-tool/calib/
 
-## 本地运行
+## Run locally
 
-必须经 HTTP(S) 访问（Web Worker + ES module 限制），不能双击 `file://` 打开：
+Must be served over HTTP(S) (Web Worker + ES module restrictions); opening via `file://` won't work:
 
 ```bash
 python3 -m http.server 8080
-# 浏览器打开 http://127.0.0.1:8080/viewer/
-# 或          http://127.0.0.1:8080/calib/
+# Open http://127.0.0.1:8080/viewer/ in your browser
+# or   http://127.0.0.1:8080/calib/
 ```
 
-`calib/` **自包含、可独立部署**；`viewer/` 依赖同级的 `seyond-parser/`（inno_pc 解析库），部署时需保留目录结构。
+`calib/` is **self-contained and can be deployed independently**; `viewer/` depends on the sibling `seyond-parser/` (inno_pc parsing library), so keep the directory structure when deploying.
 
-## 功能
+## Features
 
-### viewer/ — 点云查看（PCD / inno_pc）
+### viewer/ — Point cloud viewing (PCD / inno_pc)
 
-拖入 `.pcd`（ascii / binary）或 Seyond `.inno_pc`（7 种雷达型号，HUD 显示型号），静态单帧 + 多帧 10 Hz 回放（暂停/进度条），着色字段切换（含 rgb 真彩）、字段过滤、单击选点 / Z 框选 / 测距 / 点详情（文件原始坐标）、相机导航（WASD / 方向键 / Q/E）、中英切换。
+Drag in `.pcd` (ascii / binary) or Seyond `.inno_pc` (7 LiDAR models, model shown in the HUD); static single frame + multi-frame playback at 10 Hz (pause / progress bar); color-field switching (incl. true-color rgb); field filtering; click to pick a point / Z box selection / distance measurement / point details (raw file coordinates); camera navigation (WASD / arrow keys / Q/E); Chinese/English UI toggle.
 
-### calib/ — 外参标定
+### calib/ — Extrinsic calibration
 
-多 PCD 按文件坐标叠加（首文件中心作共享原点）、单击采集点对 / 手动输入、Horn 四元数求解刚体变换（≥3 对）、矩阵 ⇄ xyz/rpy 双向同步（rpy = ZYX 内旋、度）、逐云变换预览、残差表、导出 JSON / TXT（浏览器下载）。上限 8 朵云 / 总点数 20M。
+Overlay multiple PCDs in file coordinates (first file's center as the shared origin); collect point pairs by clicking / manual input; Horn quaternion solver for the rigid transform (≥3 pairs); matrix ⇄ xyz/rpy two-way sync (rpy = ZYX intrinsic rotations, degrees); per-cloud transform preview; residual table; export JSON / TXT (browser download). Limits: 8 clouds / 20M total points.
 
-### seyond-parser/ — .inno_pc 解析库
+### seyond-parser/ — .inno_pc parsing library
 
-零依赖 ES module 解析库，与 lite SDK `pcd_saver` 输出逐点一致（含 NPS 毫米级校正）。详见 [seyond-parser/README.md](seyond-parser/README.md)。
+Zero-dependency ES module parsing library, point-for-point identical to the lite SDK `pcd_saver` output (incl. NPS millimeter-level correction). See [seyond-parser/README.md](seyond-parser/README.md).
 
-## 技术
+## Tech
 
-原生 HTML/CSS/JS；three.js r185（`vendor/`，MIT）；PCD 解析为零依赖自研实现，跑在 Web Worker 里（大文件不阻塞 UI）；inno_pc 解析为独立库 `seyond-parser/`（零依赖 ES module），跑在 module worker 里。
+Vanilla HTML/CSS/JS; three.js r185 (`vendor/`, MIT); PCD parsing is a zero-dependency in-house implementation running in a Web Worker (large files don't block the UI); inno_pc parsing is the standalone `seyond-parser/` library (zero-dependency ES module) running in a module worker.
 
-## 许可证
+## License
 
-MIT（见 [LICENSE](LICENSE)）。three.js 为 MIT（见各 `vendor/LICENSE`）。
+MIT (see [LICENSE](LICENSE)). three.js is MIT (see each `vendor/LICENSE`).

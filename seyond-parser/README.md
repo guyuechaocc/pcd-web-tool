@@ -1,52 +1,52 @@
 # seyond-parser
 
-Seyond `.inno_pc` 点云文件的**纯 JS 解析库**。零依赖 ES module，浏览器 / Node / Web Worker 通用。
+**Pure JS parsing library** for Seyond `.inno_pc` point cloud files. Zero-dependency ES module, works in browser / Node / Web Worker.
 
-基于 [seyond-lite-sdk](https://github.com/Seyond-Inc/seyond-lite-sdk) 的 packet 格式与解码逻辑重写，支持全部 7 种雷达型号：
+Rewritten from the packet format and decoding logic of [seyond-lite-sdk](https://github.com/Seyond-Inc/seyond-lite-sdk); supports all 7 LiDAR models:
 
-| 型号 | item type | 角度来源 | 已验证 |
+| Model | item type | Angle source | Verified |
 | --- | --- | --- | --- |
-| Falcon K（含 v1 / v2 packet） | 1 | packet 内角度 + ring id 表 | ✅ 逐点一致 |
-| Robin W | 13 | HV 角度表 | ✅ 逐点一致 |
-| Robin W1.4 | 26 | HV 角度表 | ⚠️ 无样本，按格式实现 |
-| Robin E1X | 16 | HV 角度表 | ✅ 逐点一致 |
-| Robin E2 | 25 | HV 角度表 | ✅ 逐点一致 |
-| Robin E2X | 19 | HV 角度表 | ⚠️ 无样本，按格式实现 |
-| Hummingbird D1 | 22 | HB 角度表 | ✅ 逐点一致 |
+| Falcon K (incl. v1 / v2 packets) | 1 | in-packet angles + ring id table | ✅ point-for-point identical |
+| Robin W | 13 | HV angle table | ✅ point-for-point identical |
+| Robin W1.4 | 26 | HV angle table | ⚠️ no sample; implemented per format spec |
+| Robin E1X | 16 | HV angle table | ✅ point-for-point identical |
+| Robin E2 | 25 | HV angle table | ✅ point-for-point identical |
+| Robin E2X | 19 | HV angle table | ⚠️ no sample; implemented per format spec |
+| Hummingbird D1 | 22 | HB angle table | ✅ point-for-point identical |
 
-**验证方式**：与 lite SDK `pcd_saver` 输出的参考 PCD 逐点比对（每样本前 2 帧），点数、intensity、XYZ 全部精确一致（含 NPS 毫米级校正）。
+**Verification method**: point-by-point comparison against reference PCDs output by the lite SDK `pcd_saver` (first 2 frames of each sample); point count, intensity, and XYZ all match exactly (incl. NPS millimeter-level correction).
 
-**集成**：`viewer/` 已支持拖入 `.inno_pc`（module worker 调用本库，复用 PCD 的回放 / 过滤 / 着色 / 选点管线）。
+**Integration**: `viewer/` already supports dragging in `.inno_pc` (a module worker calls this library, reusing the PCD playback / filtering / coloring / point-picking pipeline).
 
-## 快速开始
+## Quick start
 
 ```js
 import { parseInnoPc } from './seyond-parser/index.js';
 
 const result = parseInnoPc(arrayBuffer, { returns: 'first' });
 // result.lidarName          'Robin W'
-// result.frameCount         帧数（按 packet idx 分组，约 0.1s/帧）
+// result.frameCount         number of frames (grouped by packet idx, ~0.1s/frame)
 // result.frames[i].points   Float32Array [x, y, z, intensity] × count
-// result.frames[i].timestamp  帧首 packet 时间戳（秒）
+// result.frames[i].timestamp  timestamp of the frame's first packet (seconds)
 ```
 
-坐标系默认**右手系：X=前，Y=左，Z=上**（与 SDK `coordinate_system=1` 一致）。
+Coordinate system defaults to **right-handed: X=forward, Y=left, Z=up** (same as SDK `coordinate_system=1`).
 
-### 选项
+### Options
 
-| 选项 | 默认 | 说明 |
+| Option | Default | Description |
 | --- | --- | --- |
-| `returns` | `'first'` | 双回波文件取第几回波：`'first'` / `'second'` / `'all'` |
-| `coordinate` | `'right-hand'` | `'right-hand'`（X前Y左Z上）或 `'lidar'`（雷达原始系 z前x上y右） |
-| `maxPointsPerFrame` | `1000000` | 每帧点数上限，超出时均匀抽稀；`0` = 不限制 |
-| `nps` | `true` | NPS 毫米级精修校正（与 SDK 默认输出一致），`false` 关闭 |
+| `returns` | `'first'` | Which return to take for dual-return files: `'first'` / `'second'` / `'all'` |
+| `coordinate` | `'right-hand'` | `'right-hand'` (X forward, Y left, Z up) or `'lidar'` (raw LiDAR frame: z forward, x up, y right) |
+| `maxPointsPerFrame` | `1000000` | Per-frame point cap; uniformly downsampled when exceeded; `0` = unlimited |
+| `nps` | `true` | NPS millimeter-level refinement correction (matches the SDK's default output); `false` disables it |
 
-### 底层 API（流式 / 自定义处理）
+### Low-level API (streaming / custom processing)
 
 ```js
 import {
-  InnoPcReader,            // packet 迭代器: reader.packets() → {offset, size, kind, header, dv}
-  ItemType, ReturnMode,    // 枚举
+  InnoPcReader,            // packet iterator: reader.packets() → {offset, size, kind, header, dv}
+  ItemType, ReturnMode,    // enums
   MODELS, modelForItemType, createDecodeContext, decodePacketPoints,
   HvAngleTable, HbAngleTable, RingIdTable,
 } from './seyond-parser/index.js';
@@ -54,51 +54,51 @@ import {
 const reader = new InnoPcReader(arrayBuffer);
 const ctx = createDecodeContext();
 for (const pkt of reader.packets()) {
-  // pkt.header: idx / subIdx / type / itemNumber / itemSize / flags 等
+  // pkt.header: idx / subIdx / type / itemNumber / itemSize / flags, etc.
   // decodePacketPoints(pkt, model, ctx, sink, opts)
-  //   sink.push(x, y, z, intensity, ring) 逐点回调
+  //   sink.push(x, y, z, intensity, ring)  per-point callback
 }
 ```
 
-## 文件格式概要
+## File format overview
 
-`.inno_pc` 是原始 packet 的顺序拼接，**无文件级头部**。全部字节 little-endian，结构体 1 字节对齐（C++ `#pragma pack(1)`）。
+`.inno_pc` is a sequential concatenation of raw packets, with **no file-level header**. All bytes are little-endian; structs are 1-byte aligned (C++ `#pragma pack(1)`).
 
-每个 packet：
+Each packet:
 
 ```
-[26B InnoCommonHeader]  magic 0x176A(数据)/0x186B(状态)、size@10、ts_start_us float64@16
-[24B 数据头扩展]        idx u64@26、sub_idx@34、type=word&0xFF@38、
-                        item_number=word>>>8、item_size@42、flags u16@48
-[4B/20B 型号扩展]       FK 头 54B（v2 为 70B，按 itemNumber*itemSize+70===size 判别）；
-                        compact 系列一律 70B
-[itemNumber × block]    block = 块头 + channels × 点（双回波 mode 2/3 时点数翻倍）
+[26B InnoCommonHeader]  magic 0x176A (data) / 0x186B (status), size@10, ts_start_us float64@16
+[24B data-header ext]   idx u64@26, sub_idx@34, type=word&0xFF@38,
+                        item_number=word>>>8, item_size@42, flags u16@48
+[4B/20B model ext]      FK header 54B (70B for v2, detected via itemNumber*itemSize+70===size);
+                        compact series always 70B
+[itemNumber × block]    block = block header + channels × points (doubled in dual-return mode 2/3)
 ```
 
-- **角度单位** π/32768；距离 FK 1/200 m、compact 系列 1/400 m
-- **角度表**随文件内嵌（item type 100–106），HV 表按 facet/h_idx 双线性插值，HB 表直接查表
-- **FOV 裁剪**：compact 系列 ±60°（Hummingbird 除外）；`radius == 0` 的点跳过
-- **NPS 校正**：`nps-tables.js` 由 SDK `correction/*.hpp` 脚本化提取并量化为 Int8（Falcon 2.5mm/格，Robin 1mm/格），插值逻辑与 SDK 一致
+- **Angle unit** π/32768; distance: FK 1/200 m, compact series 1/400 m
+- **Angle tables** embedded in the file (item types 100–106); HV tables use bilinear interpolation over facet/h_idx, HB tables are direct lookups
+- **FOV clipping**: compact series ±60° (except Hummingbird); points with `radius == 0` are skipped
+- **NPS correction**: `nps-tables.js` is script-extracted from the SDK's `correction/*.hpp` and quantized to Int8 (Falcon 2.5mm/step, Robin 1mm/step); interpolation logic matches the SDK
 
-字节级格式的活文档见 lite SDK `scripts/SeyondParser.lua`（Wireshark 解析脚本）。
+The living documentation for the byte-level format is the lite SDK's `scripts/SeyondParser.lua` (Wireshark dissector script).
 
-## 文件结构
+## File structure
 
-| 文件 | 内容 |
+| File | Contents |
 | --- | --- |
-| `index.js` | 高层 API `parseInnoPc`：帧分组、表加载、抽稀 |
-| `reader.js` | packet 迭代、通用头 / 数据头解析、枚举 |
-| `tables.js` | HV / HB 角度表、Falcon ring id 表、通道映射 |
-| `decoders.js` | 型号注册表、位域解码、球坐标 → XYZ、NPS 校正 |
-| `nps-tables.js` | NPS 校正表（自动生成，勿手工编辑） |
+| `index.js` | High-level API `parseInnoPc`: frame grouping, table loading, downsampling |
+| `reader.js` | Packet iteration, common/data header parsing, enums |
+| `tables.js` | HV / HB angle tables, Falcon ring id table, channel mapping |
+| `decoders.js` | Model registry, bit-field decoding, spherical → XYZ, NPS correction |
+| `nps-tables.js` | NPS correction tables (auto-generated, do not edit by hand) |
 
-## 已知限制
+## Known limitations
 
-- **不做 CRC32C 校验**（packet 头 checksum 字段被忽略）
-- Robin W1.4 / Robin E2X 无实测样本，仅按格式与 SDK 代码实现
-- 不解析 message / log / status packet（跳过并计数）
-- 混合型号文件只解码首个出现的型号
+- **No CRC32C verification** (the packet header checksum field is ignored)
+- Robin W1.4 / Robin E2X have no real-world samples; implemented from the format and SDK code only
+- message / log / status packets are not parsed (skipped and counted)
+- Mixed-model files: only the first model encountered is decoded
 
 ## License
 
-MIT（与仓库一致）。格式与解码逻辑参考 seyond-lite-sdk（Apache-2.0）。
+MIT (same as the repo). Format and decoding logic reference seyond-lite-sdk (Apache-2.0).

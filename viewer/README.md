@@ -1,53 +1,53 @@
-# viewer — 网页版点云查看器（PCD / inno_pc）
+# viewer — Web-based point cloud viewer (PCD / inno_pc)
 
-纯静态：无后端、无打包器。支持 `.pcd` 与 Seyond `.inno_pc` 两种格式。
-部署时需保留同级目录结构：`viewer/` 依赖 `../seyond-parser/`（inno_pc 解析库）与 `../calib/`（多文件拖入提示）。
+Pure static: no backend, no bundler. Supports both `.pcd` and Seyond `.inno_pc` formats.
+Keep the sibling directory structure when deploying: `viewer/` depends on `../seyond-parser/` (inno_pc parsing library) and `../calib/` (multi-file drag-in hint).
 
-## 运行
+## Run
 
-必须经 HTTP(S) 访问（Web Worker + ES module 限制），不能双击 `file://` 打开：
+Must be served over HTTP(S) (Web Worker + ES module restrictions); opening via `file://` won't work:
 
 ```bash
-python3 -m http.server 8080   # 在仓库根目录运行
-# 浏览器打开 http://127.0.0.1:8080/viewer/
+python3 -m http.server 8080   # run from the repo root
+# Open http://127.0.0.1:8080/viewer/ in your browser
 ```
 
-## 功能
+## Features
 
-- 拖入 / 「打开文件」按钮加载 `.pcd`（ascii / binary；`binary_compressed` 明确报错并提示转换命令）
-- 拖入 Seyond `.inno_pc` 原始点云（Falcon K / Robin W / W1.4 / E1X / E2 / E2X / Hummingbird D1），HUD 显示雷达型号；多帧文件自动 10 Hz 回放，与 PCD 共用回放 / seek / 过滤 / 着色 / 选点 / 点详情全部功能
-- 静态单帧 + 多帧 10 Hz 回放（暂停 / 继续 / 进度条 seek）
-- 着色字段切换（含 rgb 真彩）、字段过滤（AND 多行、范围回弹）
-- 单击选点 / Z+拖拽框选 / 测距 / 点详情（显示文件原始坐标）
-- 相机导航（TrackballControls + WASD / 方向键 / Q/E）、中英切换（右上角按钮，localStorage 记忆）
+- Drag in / "Open file" button to load `.pcd` (ascii / binary; `binary_compressed` reports a clear error with a conversion command hint)
+- Drag in Seyond `.inno_pc` raw point clouds (Falcon K / Robin W / W1.4 / E1X / E2 / E2X / Hummingbird D1); the HUD shows the LiDAR model; multi-frame files auto-play at 10 Hz, sharing all PCD features: playback / seek / filtering / coloring / point picking / point details
+- Static single frame + multi-frame playback at 10 Hz (pause / resume / progress-bar seek)
+- Color-field switching (incl. true-color rgb); field filtering (multi-row AND, range inputs snap back)
+- Click to pick a point / Z + drag box selection / distance measurement / point details (shows raw file coordinates)
+- Camera navigation (TrackballControls + WASD / arrow keys / Q/E); Chinese/English UI toggle (top-right button, remembered via localStorage)
 
-不支持：实时流 / IMU / 外参面板 / pcap 回放（网页版没有雷达连接）。
-拖入多个 PCD 会提示去标定页（同级部署时的 `../calib/`）。
+Not supported: live streaming / IMU / extrinsics panel / pcap playback (the web version has no LiDAR connection).
+Dragging in multiple PCDs shows a hint to go to the calibration page (`../calib/` when deployed as siblings).
 
-## 文件构成
+## Files
 
-| 文件 | 作用 |
+| File | Purpose |
 |---|---|
-| `index.html` | 页面骨架与样式 |
-| `viewer.js` | 渲染 / 交互主逻辑（three.js） |
-| `pcd.js` | PCD 解析器（零依赖，CommonJS，跑在 Worker 里） |
-| `pcd-web-worker.js` | Web Worker 入口：Buffer/fs/path shim + `importScripts('pcd.js')`，流式逐帧解码 |
-| `inno-web-worker.js` | Module Worker 入口：`import '../seyond-parser/index.js'`，把解析结果转成 pcd.js 的 full 模式数据结构（居中 columns + meta） |
-| `api-shim.js` | 浏览器版「主进程」：实现 `window.api` 的 PCD 子集（会话管理 / 10 Hz 回放 / 过滤缓存 / 点详情映射） |
-| `web-boot.js` | 页面引导：打开文件按钮、语言切换、等待文案、toast |
-| `i18n.js` / `dropdown.js` / `filedrop.js` / `camera-nav.js` / `calib-math.js` | 共享小模块 |
-| `vendor/` | three.js r185（MIT，见 `vendor/LICENSE`） |
-| `assets/` | 图标（自绘） |
+| `index.html` | Page skeleton and styles |
+| `viewer.js` | Main rendering / interaction logic (three.js) |
+| `pcd.js` | PCD parser (zero-dependency, CommonJS, runs in a Worker) |
+| `pcd-web-worker.js` | Web Worker entry: Buffer/fs/path shims + `importScripts('pcd.js')`, streaming frame-by-frame decoding |
+| `inno-web-worker.js` | Module Worker entry: `import '../seyond-parser/index.js'`, converts parse results into pcd.js full-mode data structures (centered columns + meta) |
+| `api-shim.js` | Browser-side "main process": implements the PCD subset of `window.api` (session management / 10 Hz playback / filter cache / point-details mapping) |
+| `web-boot.js` | Page bootstrap: open-file button, language toggle, waiting text, toasts |
+| `i18n.js` / `dropdown.js` / `filedrop.js` / `camera-nav.js` / `calib-math.js` | Shared small modules |
+| `vendor/` | three.js r185 (MIT, see `vendor/LICENSE`) |
+| `assets/` | Icons (self-drawn) |
 
-## 实现要点
+## Implementation notes
 
-- **文件入口**：浏览器拿不到 OS 路径。`api.file.path(f)` 把 File 存入注册表并返回 `f.name`，其余字符串逻辑（`.pcd` / `.inno_pc` 后缀判断等）原样工作。
-- **inno_pc 管线**：按扩展名分流到 module worker（seyond-parser 是 ES module，无需 shim）；worker 输出与 pcd.js 相同的 `{meta, columns, transfers}` full 模式结果，api-shim 的静态 PCD 路径（回放 / 过滤缓存 / 点详情）零改动复用。坐标右手系 X前Y左Z上，与 viewer 的 Z-up 约定一致；NPS 校正默认开启。
-- **worker 里的动态 import 禁用**：Chrome 148（headless 实测）module worker 内 `import()` 会永久挂起，`inno-web-worker.js` 必须用静态 import。
-- **整文件读入内存**：`file.arrayBuffer()` 一次读完，fs shim 基于字节数组做 `readSync`；流式逐帧解码逻辑不变（内存里是原始文件字节，不是解码后的列）。>2 GB 文件拒绝。
-- **worker 回收**：直接 `terminate()`。
-- **缓存防旧**：`index.html` 的 script src / css href 带 `?v=` 内容 hash 查询串，api-shim 转发给 worker URL、classic worker 转发给 `importScripts('pcd.js')`。**更新脚本时务必一并更新 hash**，否则浏览器可能继续跑旧代码。seyond-parser 库文件不带查询串（静态 import 无法附加），靠常规 HTTP 再验证。
+- **File entry**: the browser can't get OS paths. `api.file.path(f)` stores the File in a registry and returns `f.name`; the rest of the string-based logic (`.pcd` / `.inno_pc` extension checks, etc.) works unchanged.
+- **inno_pc pipeline**: routed by extension to a module worker (seyond-parser is an ES module, no shim needed); the worker outputs the same `{meta, columns, transfers}` full-mode result as pcd.js, so api-shim's static-PCD path (playback / filter cache / point details) is reused with zero changes. Coordinates are right-handed X-forward Y-left Z-up, matching the viewer's Z-up convention; NPS correction is on by default.
+- **Dynamic import disabled in workers**: in Chrome 148 (verified headless), `import()` inside a module worker hangs forever, so `inno-web-worker.js` must use static imports.
+- **Whole file read into memory**: `file.arrayBuffer()` reads it all at once; the fs shim does `readSync` over the byte array; the streaming frame-by-frame decoding logic is unchanged (memory holds raw file bytes, not decoded columns). Files >2 GB are rejected.
+- **Worker recycling**: simply `terminate()`.
+- **Cache busting**: script src / css href in `index.html` carry a `?v=` content-hash query string; api-shim forwards it to the worker URL, and the classic worker forwards it to `importScripts('pcd.js')`. **Always update the hash when updating scripts**, otherwise the browser may keep running old code. seyond-parser library files carry no query string (static imports can't append one) and rely on regular HTTP revalidation.
 
-## 许可证
+## License
 
-自研代码 MIT（仓库根 `LICENSE`）；three.js MIT（`vendor/LICENSE`）。
+In-house code MIT (repo root `LICENSE`); three.js MIT (`vendor/LICENSE`).
