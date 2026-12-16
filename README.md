@@ -1,6 +1,6 @@
 # PCD Web Tool
 
-Pure static web app: **point cloud viewing** (PCD / inno_pc) + **extrinsic calibration** + **UTC timestamp conversion**. No backend, no bundler, no third-party libraries (except three.js, MIT).
+Pure static web app: **point cloud viewing** (PCD / inno_pc) + **extrinsic calibration** + **UTC timestamp conversion** + **PCAP conversion**. No backend, no bundler, no third-party libraries (except three.js, MIT).
 
 ## Try it online
 
@@ -8,6 +8,7 @@ Pure static web app: **point cloud viewing** (PCD / inno_pc) + **extrinsic calib
 - Point cloud viewer: https://guyuechaocc.github.io/pcd-web-tool/viewer/
 - Extrinsic calibration: https://guyuechaocc.github.io/pcd-web-tool/calib/
 - UTC timestamp converter: https://guyuechaocc.github.io/pcd-web-tool/timestamp/
+- PCAP converter: https://guyuechaocc.github.io/pcd-web-tool/pcap/
 
 ## Run locally
 
@@ -18,9 +19,10 @@ python3 -m http.server 8080
 # Open http://127.0.0.1:8080/viewer/ in your browser
 # or   http://127.0.0.1:8080/calib/
 # or   http://127.0.0.1:8080/timestamp/
+# or   http://127.0.0.1:8080/pcap/
 ```
 
-`calib/` and `timestamp/` are **self-contained and can be deployed independently**; `viewer/` depends on the sibling `seyond-parser/` (inno_pc parsing library), so keep the directory structure when deploying.
+`calib/` and `timestamp/` are **self-contained and can be deployed independently**; `viewer/` and `pcap/` depend on the sibling `seyond-parser/` (inno_pc / pcap parsing library), so keep the directory structure when deploying.
 
 ## Features
 
@@ -35,6 +37,10 @@ Overlay multiple PCDs in file coordinates (first file's center as the shared ori
 ### timestamp/ — UTC timestamp conversion
 
 Bidirectional timestamp ⇄ date conversion with s / ms / µs / ns units (auto unit detection by magnitude); all integer math uses BigInt so nanosecond timestamps beyond `Number.MAX_SAFE_INTEGER` keep full precision; live current-time panel (UTC / local / epoch seconds); ISO 8601 output with unit-matched fractional digits; relative time via `Intl.RelativeTimeFormat`; date input accepts `Z` / `±HH:MM` zone suffixes or a UTC/local interpretation toggle; one-click copy; Chinese/English UI toggle (shared language preference with the other pages). Zero dependencies, no Worker — works even from `file://`.
+
+### pcap/ — PCAP conversion
+
+Parse Seyond lidar pcap captures entirely in the browser (module worker): file / stream stats (packet kinds, IP fragment reassembly, frame completeness, packet-loss rate per the SDK's `sub_idx` method, transmission latency), multi-stream detection by payload magic (grouped by source IP, data / status / message ports merged); export the raw packet stream as `.inno_pc` (openable in the viewer or SDK); decode any single frame on demand and export binary PCD (returns / coordinate / NPS options). Compact-series lidars need an external angle-table file (soft prompt: `.inno_pc` export works without it, PCD export requires it); the table can be chosen or drag-dropped onto its panel. Remove the loaded file to return to the drop zone. Supports classic pcap (µs/ns, little/big endian), Ethernet + single VLAN, IPv4 / IPv6 with fragment reassembly; pcapng must be re-saved as pcap. Chinese/English UI toggle.
 
 ### seyond-parser/ — .inno_pc parsing library
 

@@ -91,6 +91,27 @@ The living documentation for the byte-level format is the lite SDK's `scripts/Se
 | `tables.js` | HV / HB angle tables, Falcon ring id table, channel mapping |
 | `decoders.js` | Model registry, bit-field decoding, spherical → XYZ, NPS correction |
 | `nps-tables.js` | NPS correction tables (auto-generated, do not edit by hand) |
+| `pcap.js` | pcap extraction layer: `scanPcap` / `extractStream` / `decodeFrameFromStream` / `checkAngleTableFile` / `parsePcap` |
+
+## pcap support (`pcap.js`)
+
+Strips the pcap container + Ethernet / VLAN / IPv4 / IPv6 / UDP encapsulation (with IP fragment reassembly) and feeds the raw packet stream into the same `parseInnoPc` pipeline. Logic mirrors the SDK's `pcap_source.hpp`, with three differences: streams are auto-detected by payload magic (no `source_ip` config) and grouped by source IP (data / status / message ports of one lidar merge into one stream); reassembly buffers grow dynamically (64 KiB cap); IPv6 is supported (the SDK is IPv4-only), including extension headers, fragment reassembly and `::ffff:a.b.c.d` mapped addresses.
+
+```js
+import { scanPcap, extractStream, decodeFrameFromStream, checkAngleTableFile, parsePcap } from './seyond-parser/pcap.js';
+
+const scan = scanPcap(arrayBuffer);        // stats only: pcap info + per-stream counters + frame byte ranges
+const stream = scan.streams[0];
+const raw = extractStream(arrayBuffer, stream.key);            // → Uint8Array, a valid .inno_pc
+const one = decodeFrameFromStream(raw, stream, 0);             // decode a single frame on demand
+const all = parsePcap(arrayBuffer);                            // extract + parseInnoPc in one call
+```
+
+- **Supported containers**: classic pcap only (µs/ns magic, little/big endian), Ethernet link type, optional single VLAN tag. pcapng is rejected with a re-save hint.
+- **Angle tables**: Compact-series lidars receive angles over HTTP, so captures contain no table packet. `checkAngleTableFile(bytes, expectedType)` validates an external table file (a full table packet with an InnoDataPacket header, SDK `hv_table_file` format); pass it as `{ tablePacket }` to `extractStream` / `parsePcap` / `decodeFrameFromStream` — it is prepended verbatim to the stream head. Extraction / `.inno_pc` export works without a table; decoding does not.
+- **Latency stats** (`stream.latencyUs`) are only computed when the packet `ts_start_us` is epoch microseconds; some firmware (e.g. Robin W) reports time since boot, which is not comparable to capture timestamps.
+- **Packet-loss stats** follow the SDK's `parser.hpp::checkAndPublishFrame`: per frame `expected = sub_idx + 1`, `lost = expected − received`; aggregated per stream as `expectedPackets` / `lostPackets` / `lossRate`, and per frame in `frames[i].expectedPackets` / `lostPackets`.
+- **Verification**: Falcon K (12 000 fragmented packets) and Robin W (external table injected) captures — extracted streams decode point-for-point identically to `parseInnoPc` on the SDK-recorded `.inno_pc`; against `pcd_saver` reference PCDs, point counts and intensity match exactly and XYZ agrees within 2 µm + 2 float32 ULP (the inherent `Math.sin/cos` vs glibc rounding difference, identical to the baseline library). IPv6, big-endian, pcapng rejection and truncation covered by edge tests.
 
 ## Known limitations
 

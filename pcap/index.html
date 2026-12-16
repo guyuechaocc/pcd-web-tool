@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <link rel="icon" type="image/jpeg" href="../assets/favicon.jpeg?v=255683b7" />
+  <title>PCAP Converter</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    .hidden { display: none !important; }
+    html, body { min-height: 100%; }
+    body {
+      background: #0b0f0e; color: #d8e0dc;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 28px 20px 24px; font-size: 13px;
+    }
+    main { width: 100%; max-width: 760px; flex: 1; }
+
+    .top-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+    .top-row a { color: #8a9a93; text-decoration: none; font-size: 12px; }
+    .top-row a:hover { color: #2dd4a8; }
+
+    header { text-align: center; margin-bottom: 26px; }
+    h1 { font-size: 24px; font-weight: 600; letter-spacing: 0.5px; }
+    h1 .accent { color: #2dd4a8; font-size: 16px; font-weight: 500; margin-left: 8px; }
+    .tagline { margin-top: 8px; font-size: 13px; color: #8a9a93; line-height: 1.7; }
+
+    button {
+      background: #151d1a; border: 1px solid #223029; border-radius: 5px;
+      color: #d8e0dc; padding: 4px 12px; font-size: 12px; cursor: pointer;
+    }
+    button:hover:not(:disabled) { border-color: #2dd4a8; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { border-color: #2dd4a8; color: #2dd4a8; padding: 6px 16px; font-size: 13px; }
+    button.primary:hover:not(:disabled) { background: #1a2620; }
+    select, input[type=number] {
+      background: #151d1a; border: 1px solid #223029; border-radius: 4px;
+      color: #d8e0dc; font-size: 13px; padding: 6px 10px;
+    }
+    select:focus, input[type=number]:focus { border-color: #2dd4a8; outline: none; }
+    select { cursor: pointer; }
+    input[type=number] { font-family: Consolas, monospace; width: 110px; }
+
+    .panel {
+      background: #151d1a; border: 1px solid #223029; border-radius: 8px;
+      padding: 16px 18px; margin-bottom: 16px;
+    }
+    .panel.hidden { display: none; }
+    .panel-head { display: flex; align-items: baseline; gap: 8px; font-weight: 600; font-size: 14px; margin-bottom: 12px; }
+    .panel-head .en { color: #2dd4a8; font-size: 12px; font-weight: 500; }
+    .panel-head .file-name { margin-left: auto; font-weight: 400; font-size: 12px; color: #8a9a93; font-family: Consolas, monospace; overflow-wrap: anywhere; }
+
+    #drop {
+      border: 1.5px dashed #2a3a32; border-radius: 8px; padding: 48px 20px;
+      text-align: center; cursor: pointer; margin-bottom: 16px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    #drop:hover, #drop.over { border-color: #2dd4a8; background: #121a16; }
+    #drop .drop-main { font-size: 15px; margin-bottom: 8px; }
+    #drop .drop-sub { font-size: 12px; color: #8a9a93; line-height: 1.7; }
+    #drop.hidden { display: none; }
+
+    .out-grid {
+      display: grid; grid-template-columns: 170px minmax(0, 1fr);
+      gap: 7px 12px; align-items: baseline;
+    }
+    .out-label { color: #8a9a93; font-size: 12px; white-space: nowrap; }
+    .out-val {
+      font-family: Consolas, monospace; font-size: 13px; color: #d8e0dc;
+      font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+    }
+    .out-val.accent { color: #2dd4a8; }
+    .out-val.warn { color: #e0a83c; }
+
+    .stream-card {
+      border: 1px solid #223029; border-radius: 6px; padding: 12px 14px;
+      margin-bottom: 10px; cursor: pointer;
+    }
+    .stream-card:last-child { margin-bottom: 0; }
+    .stream-card.selected { border-color: #2dd4a8; }
+    #table-panel.over { border-color: #2dd4a8; background: #121a16; }
+    .stream-card .stream-title { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-weight: 600; }
+    .stream-card .stream-title input { accent-color: #2dd4a8; cursor: pointer; }
+    .stream-card .model-tag { color: #2dd4a8; font-size: 12px; font-weight: 500; }
+
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+    .row:last-child { margin-bottom: 0; }
+    .row .out-label { min-width: 70px; }
+
+    .hint { color: #5a6a63; font-size: 11px; line-height: 1.6; margin-top: 10px; }
+    .notice { color: #e0a83c; font-size: 12px; line-height: 1.7; margin-bottom: 10px; }
+    .ok-line { color: #2dd4a8; font-size: 12px; line-height: 1.7; margin-bottom: 10px; overflow-wrap: anywhere; }
+    .err { color: #e5534b; font-size: 12px; margin-bottom: 8px; line-height: 1.6; overflow-wrap: anywhere; }
+    .err.hidden { display: none; }
+    .status { color: #8a9a93; font-size: 12px; min-height: 18px; margin-bottom: 10px; }
+    .status.ok { color: #2dd4a8; }
+
+    .divider { border-top: 1px solid #223029; margin: 14px 0; }
+
+    footer { margin-top: 24px; font-size: 12px; color: #8a9a93; text-align: center; }
+    footer a { color: #8a9a93; text-decoration: none; border-bottom: 1px solid #223029; }
+    footer a:hover { color: #2dd4a8; border-color: #2dd4a8; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="top-row">
+      <a href="../" data-i18n="pc.back">← 返回首页</a>
+      <button id="btn-lang">EN</button>
+    </div>
+
+    <header>
+      <h1><span data-i18n="pc.title">PCAP 转换</span><span class="accent" data-i18n="pc.titleSub">PCAP Converter</span></h1>
+      <p class="tagline" data-i18n="pc.tagline">解析 Seyond 雷达 pcap 抓包：查看信息统计，提取原始 packet 流，导出 .inno_pc 或 PCD 点云。</p>
+    </header>
+
+    <div id="drop">
+      <div class="drop-main" data-i18n="pc.drop">将 pcap 文件拖到这里，或点击选择</div>
+      <div class="drop-sub" data-i18n="pc.dropSub">Seyond 雷达 UDP 抓包 · classic pcap（pcapng 请先用 Wireshark 另存为 pcap）</div>
+    </div>
+    <input type="file" id="file-input" accept=".pcap,.cap,application/vnd.tcpdump.pcap" hidden />
+
+    <div class="status" id="status"></div>
+    <div class="err hidden" id="err"></div>
+
+    <section class="panel hidden" id="file-panel">
+      <div class="panel-head">
+        <span data-i18n="pc.fileStats">文件信息</span>
+        <span class="file-name" id="file-name"></span>
+      </div>
+      <div class="out-grid" id="file-grid"></div>
+    </section>
+
+    <section class="panel hidden" id="streams-panel">
+      <div class="panel-head"><span data-i18n="pc.streams">雷达流</span></div>
+      <div id="stream-list"></div>
+      <div class="hint hidden" id="frames-truncated"></div>
+    </section>
+
+    <section class="panel hidden" id="table-panel">
+      <div class="panel-head"><span data-i18n="pc.tableSection">角度表</span></div>
+      <div id="table-body"></div>
+      <input type="file" id="table-input" hidden />
+    </section>
+
+    <section class="panel hidden" id="export-panel">
+      <div class="panel-head"><span data-i18n="pc.export">导出</span></div>
+      <div class="row">
+        <button class="primary" id="btn-inno" data-i18n="pc.exportInno">导出 .inno_pc</button>
+      </div>
+      <div class="hint" id="inno-hint"></div>
+      <div class="divider"></div>
+      <div class="row">
+        <span class="out-label" data-i18n="pc.pcdFrame">帧</span>
+        <button id="btn-prev">◀</button>
+        <input type="number" id="frame-index" min="1" value="1" />
+        <button id="btn-next">▶</button>
+        <span class="out-val" id="frame-info"></span>
+      </div>
+      <div class="row">
+        <span class="out-label" data-i18n="pc.opt.returns">回波</span>
+        <select id="opt-returns">
+          <option value="first" data-i18n="pc.opt.first">第一回波</option>
+          <option value="second" data-i18n="pc.opt.second">第二回波</option>
+          <option value="all" data-i18n="pc.opt.all">双回波（全部）</option>
+        </select>
+        <span class="out-label" data-i18n="pc.opt.coordinate">坐标系</span>
+        <select id="opt-coordinate">
+          <option value="right-hand" data-i18n="pc.opt.rightHand">右手系 (X前 Y左 Z上)</option>
+          <option value="lidar" data-i18n="pc.opt.lidar">雷达原生 (z前 x上 y右)</option>
+        </select>
+        <span class="out-label" data-i18n="pc.opt.nps">NPS 毫米级精修</span>
+        <select id="opt-nps">
+          <option value="on" data-i18n="pc.opt.on">开启</option>
+          <option value="off" data-i18n="pc.opt.off">关闭</option>
+        </select>
+      </div>
+      <div class="row">
+        <button class="primary" id="btn-pcd" data-i18n="pc.exportPcd">导出 PCD</button>
+      </div>
+      <div class="notice hidden" id="pcd-need-table" data-i18n="pc.pcdNeedTable">需要角度表才能解码点云。请上传角度表后再导出 PCD。</div>
+    </section>
+
+    <div class="row hidden" id="another-row">
+      <button id="btn-another" data-i18n="pc.loadAnother">换一个文件</button>
+      <button id="btn-remove" data-i18n="pc.removeFile">移除文件</button>
+    </div>
+  </main>
+
+  <footer>
+    <span data-i18n="pc.footer">纯浏览器本地解析 · 文件不会上传 · 基于 seyond-parser</span> ·
+    <a href="https://github.com/guyuechaocc/pcd-web-tool">GitHub</a> · MIT License
+  </footer>
+
+  <script src="i18n.js?v=1"></script>
+  <script src="pcap.js?v=1"></script>
+</body>
+</html>

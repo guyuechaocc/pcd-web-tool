@@ -47,8 +47,8 @@
     <header>
       <h1>PCD <span class="accent">Web Tool</span></h1>
       <p class="tagline">
-        三个纯静态网页应用：点云查看（PCD / inno_pc）+ 外参标定 + UTC 时间戳转换。无后端、无打包器。
-        <span class="en">Three pure-static web apps: point cloud viewing (PCD / inno_pc), extrinsic calibration + UTC timestamp conversion. No backend, no bundler.</span>
+        四个纯静态网页应用：点云查看（PCD / inno_pc）+ 外参标定 + UTC 时间戳转换 + PCAP 转换。无后端、无打包器。
+        <span class="en">Four pure-static web apps: point cloud viewing (PCD / inno_pc), extrinsic calibration, UTC timestamp conversion + PCAP conversion. No backend, no bundler.</span>
       </p>
     </header>
 
@@ -69,6 +69,12 @@
         <h2>UTC 时间戳转换<span class="en">Timestamp Converter</span></h2>
         <p>时间戳 ⇄ 日期时间双向转换，秒 / 毫秒 / 微秒 / 纳秒全支持，BigInt 纳秒级精度，实时当前时间、单位自动识别。</p>
         <p class="en">Bidirectional timestamp ⇄ date conversion, s / ms / µs / ns with BigInt nanosecond precision, live current time, auto unit detection.</p>
+        <span class="go">打开 Open →</span>
+      </a>
+      <a class="card" href="./pcap/">
+        <h2>PCAP 转换<span class="en">PCAP Converter</span></h2>
+        <p>解析 Seyond 雷达 pcap 抓包：信息统计、丢包率、多流识别、IP 分片重组，导出 .inno_pc 或单帧 PCD，Compact 系列支持外挂角度表。</p>
+        <p class="en">Parse Seyond lidar pcap captures: stats, packet-loss rate, multi-stream detection, IP fragment reassembly, export .inno_pc or per-frame PCD, external angle tables for Compact series.</p>
         <span class="go">打开 Open →</span>
       </a>
     </div>
