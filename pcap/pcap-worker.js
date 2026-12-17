@@ -20,10 +20,12 @@
 import {
   scanPcap, extractStream, checkAngleTableFile, decodeFrameFromStream,
   PCAP_MAGIC_US, PCAP_MAGIC_NS,
-} from '../seyond-parser/pcap.js?v=2';
-import { scanInnoPc, MAGIC_DATA_PACKET, MAGIC_STATUS_PACKET } from '../seyond-parser/index.js?v=2';
+} from '../seyond-parser/pcap.js?v=3';
+import { scanInnoPc, MAGIC_DATA_PACKET, MAGIC_STATUS_PACKET } from '../seyond-parser/index.js?v=3';
 
-const MAX_FILE_BYTES = 2 * 1024 ** 3; // same cap as the viewer
+// Chrome single-ArrayBuffer cap is 2046 MiB (2 GiB - 2 MiB, bisected on
+// Chrome 148); File.arrayBuffer() needs exactly one buffer of the file size.
+const MAX_FILE_BYTES = 2046 * 1024 ** 2;
 
 let mode = null;           // 'pcap' | 'inno'
 let pcapBuf = null;        // Uint8Array of the loaded file (pcap OR inno_pc)
@@ -106,7 +108,7 @@ self.onmessage = (e) => {
   const { cmd, reqId } = e.data;
   try {
     if (cmd === 'scan') {
-      if (e.data.buffer.byteLength > MAX_FILE_BYTES) throw new Error('file too large (> 2 GiB)');
+      if (e.data.buffer.byteLength > MAX_FILE_BYTES) throw new Error('file too large (> 2046 MiB browser limit)');
       pcapBuf = new Uint8Array(e.data.buffer);
       tablePacket = null;
       extractedCache = null;

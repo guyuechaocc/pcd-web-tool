@@ -29,9 +29,9 @@ import {
   MAGIC_STATUS_PACKET,
   parseCommonHeader,
   parseDataHeader,
-} from './reader.js';
-import { MODELS, modelForItemType } from './decoders.js';
-import { parseInnoPc } from './index.js';
+} from './reader.js?v=3';
+import { MODELS, modelForItemType } from './decoders.js?v=3';
+import { parseInnoPc } from './index.js?v=3';
 
 export const PCAP_MAGIC_US = 0xa1b2c3d4; // classic pcap, 微秒
 export const PCAP_MAGIC_NS = 0xa1b23c4d; // classic pcap, 纳秒

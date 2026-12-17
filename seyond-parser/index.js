@@ -10,6 +10,9 @@
  *   import { parseInnoPc } from './seyond-parser/index.js';
  *   const result = parseInnoPc(arrayBuffer, { returns: 'first' });
  *   // result.frames[i].points: Float32Array [x,y,z,intensity] × count
+ *   // result.frames[i].attrs: 逐点调试字段并行数组（ring/timestamp/scan_id/
+ *   //   scan_idx/facet/channel/in_roi/elongation/is_2nd_return/multi_return/
+ *   //   firing/confidence_level/radius/h_angle/v_angle），opts.attrs=false 关闭
  *
  *   import { scanInnoPc } from './seyond-parser/index.js';
  *   const { inno, stream } = scanInnoPc(arrayBuffer); // 只扫包头，不解码点云
@@ -22,9 +25,9 @@
  * NPS 毫米级精修校正默认开启（与 SDK 输出逐点一致）；不做 CRC32C 校验。
  */
 
-import { InnoPcReader, ItemType } from './reader.js';
-import { HvAngleTable, HbAngleTable, RingIdTable, HV_TABLE_HEADER_SIZE } from './tables.js';
-import { MODELS, modelForItemType, createDecodeContext, decodePacketPoints } from './decoders.js';
+import { InnoPcReader, ItemType } from './reader.js?v=3';
+import { HvAngleTable, HbAngleTable, RingIdTable, HV_TABLE_HEADER_SIZE } from './tables.js?v=3';
+import { MODELS, modelForItemType, createDecodeContext, decodePacketPoints } from './decoders.js?v=3';
 
 export {
   InnoPcReader,
@@ -34,15 +37,15 @@ export {
   MAGIC_STATUS_PACKET,
   parseCommonHeader,
   parseDataHeader,
-} from './reader.js';
+} from './reader.js?v=3';
 export {
   HvAngleTable,
   HbAngleTable,
   RingIdTable,
   RAD_PER_ANGLE_UNIT,
   ANGLE_UNIT_PER_DEGREE,
-} from './tables.js';
-export { MODELS, modelForItemType, createDecodeContext, decodePacketPoints } from './decoders.js';
+} from './tables.js?v=3';
+export { MODELS, modelForItemType, createDecodeContext, decodePacketPoints } from './decoders.js?v=3';
 
 /** 表 item type → 型号（表 packet 可能先于数据 packet 出现） */
 const TABLE_TO_MODEL = new Map();
@@ -50,44 +53,97 @@ for (const model of Object.values(MODELS)) {
   TABLE_TO_MODEL.set(model.tableType, model);
 }
 
-/** 可增长的点缓冲，stride 4: [x, y, z, intensity] */
+/** 逐点调试字段列定义: [输出列名, push attrs 键名, 数组类型]（ring 单独传参） */
+const ATTR_COLUMNS = [
+  ['timestamp', 'timestamp', Float64Array], // epoch 秒，block 级（f32 精度不够）
+  ['scan_id', 'scanId', Uint16Array],
+  ['scan_idx', 'scanIdx', Uint16Array],
+  ['facet', 'facet', Uint8Array],
+  ['channel', 'channel', Uint8Array],
+  ['in_roi', 'inRoi', Uint8Array],
+  ['elongation', 'elongation', Uint8Array],
+  ['is_2nd_return', 'is2ndReturn', Uint8Array],
+  ['multi_return', 'multiReturn', Uint8Array],
+  ['firing', 'firing', Uint8Array],
+  ['confidence_level', 'confidence', Uint8Array],
+  ['radius', 'radius', Float32Array], // 原始球坐标距离（米，NPS 精修前）
+  ['h_angle', 'hAngle', Float32Array], // 度
+  ['v_angle', 'vAngle', Float32Array], // 度
+];
+
+/**
+ * 可增长的点缓冲。主数据 stride 4: [x, y, z, intensity]（保持既有消费者兼容）；
+ * 调试字段存并行 typed array（withAttrs=false 时不分配，push 第 6 参被忽略）。
+ */
 class PointSink {
-  constructor(initialCapacity = 1 << 16) {
+  constructor(initialCapacity = 1 << 16, withAttrs = true) {
     this.data = new Float32Array(initialCapacity * 4);
     this.count = 0;
+    this.withAttrs = withAttrs;
+    if (withAttrs) {
+      this.ring = new Uint16Array(initialCapacity);
+      this.attrs = {};
+      for (const [name, , Ctor] of ATTR_COLUMNS) this.attrs[name] = new Ctor(initialCapacity);
+    }
   }
 
-  push(x, y, z, intensity) {
+  push(x, y, z, intensity, ring, attrs) {
     if (this.count === this.data.length / 4) {
       const bigger = new Float32Array(this.data.length * 2);
       bigger.set(this.data);
       this.data = bigger;
+      if (this.withAttrs) {
+        const cap = this.count * 2;
+        const grow = (src, Ctor) => { const b = new Ctor(cap); b.set(src); return b; };
+        this.ring = grow(this.ring, Uint16Array);
+        for (const [name, , Ctor] of ATTR_COLUMNS) this.attrs[name] = grow(this.attrs[name], Ctor);
+      }
     }
     const o = this.count * 4;
     this.data[o] = x;
     this.data[o + 1] = y;
     this.data[o + 2] = z;
     this.data[o + 3] = intensity;
+    if (this.withAttrs) {
+      this.ring[this.count] = ring || 0;
+      if (attrs) {
+        for (const [name, key] of ATTR_COLUMNS) this.attrs[name][this.count] = attrs[key];
+      }
+    }
     this.count++;
   }
 
-  /** 输出有效区间的拷贝（或按需均匀抽稀） */
+  /**
+   * 输出有效区间的拷贝（或按需均匀抽稀，主数据与全部字段列同步抽稀）。
+   * @returns {{points: Float32Array, attrs: object|null}}
+   */
   finish(maxPoints) {
     const n = this.count;
-    if (maxPoints > 0 && n > maxPoints) {
-      const out = new Float32Array(maxPoints * 4);
-      const step = n / maxPoints;
-      for (let i = 0; i < maxPoints; i++) {
-        const src = Math.floor(i * step) * 4;
-        const dst = i * 4;
-        out[dst] = this.data[src];
-        out[dst + 1] = this.data[src + 1];
-        out[dst + 2] = this.data[src + 2];
-        out[dst + 3] = this.data[src + 3];
+    const sampled = maxPoints > 0 && n > maxPoints;
+    const outN = sampled ? maxPoints : n;
+    const step = sampled ? n / maxPoints : 1;
+    const points = new Float32Array(outN * 4);
+    const pick = (src, Ctor) => {
+      const out = new Ctor(outN);
+      if (sampled) {
+        for (let i = 0; i < outN; i++) out[i] = src[Math.floor(i * step)];
+      } else {
+        out.set(src.subarray(0, n));
       }
       return out;
+    };
+    for (let i = 0; i < outN; i++) {
+      const src = (sampled ? Math.floor(i * step) : i) * 4;
+      const dst = i * 4;
+      points[dst] = this.data[src];
+      points[dst + 1] = this.data[src + 1];
+      points[dst + 2] = this.data[src + 2];
+      points[dst + 3] = this.data[src + 3];
     }
-    return this.data.slice(0, n * 4);
+    if (!this.withAttrs) return { points, attrs: null };
+    const attrs = { ring: pick(this.ring, Uint16Array) };
+    for (const [name, , Ctor] of ATTR_COLUMNS) attrs[name] = pick(this.attrs[name], Ctor);
+    return { points, attrs };
   }
 }
 
@@ -100,13 +156,20 @@ class PointSink {
  * @param {'right-hand'|'lidar'} [opts.coordinate='right-hand'] 输出坐标系
  * @param {number} [opts.maxPointsPerFrame=1000000] 每帧点数上限（均匀抽稀，0=不限制）
  * @param {boolean} [opts.nps=true] NPS 毫米级精修校正（与 SDK 默认输出一致）
+ * @param {boolean} [opts.attrs=true] 收集逐点调试字段（frames[].attrs；false 省内存）
  * @returns {{
  *   lidarType: string, lidarName: string, intensityMax: number,
  *   packetCount: number, dataPacketCount: number, skippedPackets: number,
  *   frameCount: number, hasAngleTable: boolean,
  *   frames: Array<{index:number, timestamp:number, count:number, sourceCount:number,
- *                  points:Float32Array, packetCount:number, isComplete:boolean, sampled:boolean}>
+ *                  points:Float32Array, attrs:object|null, packetCount:number,
+ *                  isComplete:boolean, sampled:boolean}>
  * }}
+ * attrs（opts.attrs=true 时）: 与 points 逐点对齐的并行 typed array —
+ *   ring(U16) / timestamp(F64, epoch 秒) / scan_id(U16) / scan_idx(U16) /
+ *   facet(U8) / channel(U8) / in_roi(U8) / elongation(U8) / is_2nd_return(U8) /
+ *   multi_return(U8) / firing(U8) / confidence_level(U8) / radius(F32, 米) /
+ *   h_angle(F32, 度) / v_angle(F32, 度)
  */
 export function parseInnoPc(input, opts = {}) {
   const options = {
@@ -114,6 +177,7 @@ export function parseInnoPc(input, opts = {}) {
     coordinate: opts.coordinate || 'right-hand',
     maxPointsPerFrame: opts.maxPointsPerFrame ?? 1_000_000,
     nps: opts.nps !== false,
+    attrs: opts.attrs !== false,
   };
 
   const reader = new InnoPcReader(input);
@@ -130,13 +194,14 @@ export function parseInnoPc(input, opts = {}) {
 
   const finalizeFrame = () => {
     if (!sink || !frameMeta) return;
-    const points = sink.finish(options.maxPointsPerFrame);
+    const { points, attrs } = sink.finish(options.maxPointsPerFrame);
     frames.push({
       index: frameMeta.index,
       timestamp: frameMeta.timestamp,
       count: points.length / 4,
       sourceCount: sink.count,
       points,
+      attrs,
       packetCount: frameMeta.packetCount,
       isComplete: frameMeta.lastFlag === 1 && frameMeta.packetCount === frameMeta.maxSubIdx + 1,
       sampled: sink.count > options.maxPointsPerFrame && options.maxPointsPerFrame > 0,
@@ -195,7 +260,7 @@ export function parseInnoPc(input, opts = {}) {
         maxSubIdx: 0,
         lastFlag: 0,
       };
-      sink = new PointSink();
+      sink = new PointSink(1 << 16, options.attrs);
     }
     frameMeta.packetCount++;
     if (header.subIdx > frameMeta.maxSubIdx) frameMeta.maxSubIdx = header.subIdx;

@@ -56,7 +56,9 @@ const MAX_TOTAL_POINTS = 20000000;
 // list: above this many runs the file is shown as a single static cloud.
 const MAX_FRAMES = 10000;
 // Node Buffers cap out around 2 GiB; refuse earlier with a readable message.
-const MAX_FILE_BYTES = 2 * 1024 ** 3;
+// Chrome allocates a single ArrayBuffer of at most 2046 MiB (2 GiB - 2 MiB,
+// bisected on Chrome 148); the fs shim reads the whole file into one buffer.
+const MAX_FILE_BYTES = 2046 * 1024 ** 2;
 // A real PCD header is a few hundred bytes; 16 MB is a hard safety stop.
 const HEAD_LIMIT = 16 * 1024 * 1024;
 const HEAD_CHUNK = 64 * 1024;

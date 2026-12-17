@@ -139,6 +139,14 @@ self.onmessage = async (e) => {
         if (!file || typeof file.arrayBuffer !== 'function') {
           throw new Error('open: expected a File object');
         }
+        // pre-check before reading: File.arrayBuffer() needs ONE buffer of the
+        // file size, and Chrome caps a single ArrayBuffer at ~2046 MiB
+        // (MAX_FILE_BYTES comes from pcd.js, loaded into the global scope).
+        if (file.size > MAX_FILE_BYTES) {
+          throw new Error(
+            `PCD file is too large (${(file.size / 1024 ** 3).toFixed(2)} GiB); ` +
+            'browser limit is ~2046 MiB per file');
+        }
         const ab = await file.arrayBuffer();
         current = { bytes: new Uint8Array(ab), size: ab.byteLength };
         const s = PCD.openPcdStream(file.name);

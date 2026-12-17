@@ -8,7 +8,7 @@
   const t = (k, vars) => window.i18n.t(k, vars);
 
   // ---- worker plumbing (request/response by reqId) ----
-  const worker = new Worker('pcap-worker.js?v=3', { type: 'module' });
+  const worker = new Worker('pcap-worker.js?v=4', { type: 'module' });
   let nextReqId = 1;
   const pending = new Map();
   worker.onmessage = (e) => {
@@ -318,6 +318,11 @@
     clearError();
     setStatus(t('pc.scanning'));
     try {
+      // Chrome reads a file into ONE ArrayBuffer (limit ~2046 MiB): reject
+      // before reading so the user gets a clear message, not a raw V8 error.
+      if (file.size > 2046 * 1024 ** 2) {
+        throw new Error(`file too large (${(file.size / 1024 ** 3).toFixed(2)} GiB); browser limit is ~2046 MiB per file`);
+      }
       const buf = await file.arrayBuffer();
       const r = await request('scan', { buffer: buf }, [buf]);
       fileName = file.name;

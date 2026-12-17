@@ -32,6 +32,8 @@ python3 -m http.server 8080
 
 Drag in `.pcd` (ascii / binary) or Seyond `.inno_pc` (7 LiDAR models, model shown in the HUD); static single frame + multi-frame playback at 10 Hz (pause / progress bar); color-field switching (incl. true-color rgb); field filtering; click to pick a point / Z box selection / distance measurement / point details (raw file coordinates); camera navigation (WASD / arrow keys / Q/E); Chinese/English UI toggle.
 
+`.inno_pc` playback is **streaming**: only one frame is decoded at a time, so long recordings play without a whole-file point-count limit. Per-point columns include the full SDK debug field set (ring / timestamp / scan_id / scan_idx / facet / channel / in_roi / elongation / is_2nd_return / multi_return / firing / confidence_level / radius / h_angle / v_angle), usable for coloring / filtering / point details. File size limit ≈ **2046 MiB** (the browser's single-ArrayBuffer cap; ≈ 4.7 min Falcon K / ≈ 6.3 min Robin W at typical point rates). Color-normalization ranges and bounds accumulate across visited frames, like PCD streaming playback.
+
 ### calib/ — Extrinsic calibration
 
 Overlay multiple PCDs in raw file coordinates (no centering; the first file's origin is the shared origin); collect point pairs by clicking / manual input; Horn quaternion solver for the rigid transform (≥3 pairs); matrix ⇄ xyz/rpy two-way sync (rpy = ZYX intrinsic rotations, degrees); per-cloud transform preview; residual table; export JSON / TXT (browser download). Limits: 8 clouds / 20M total points.

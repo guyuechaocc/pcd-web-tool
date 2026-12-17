@@ -12,14 +12,14 @@
  * 与 SDK correction/*.hpp 一致），可用 opts.nps=false 关闭。
  */
 
-import { ItemType, ReturnMode } from './reader.js';
+import { ItemType, ReturnMode } from './reader.js?v=3';
 import {
   RAD_PER_ANGLE_UNIT,
   ANGLE_UNIT_PER_DEGREE,
   ROBINW_CHANNEL_MAPPING,
   ROBINELITE_CHANNEL_MAPPING,
-} from './tables.js';
-import { FALCON_NPS, ROBINW_NPS, ROBINELITE_NPS, ROBINE2X_NPS } from './nps-tables.js';
+} from './tables.js?v=3';
+import { FALCON_NPS, ROBINW_NPS, ROBINELITE_NPS, ROBINE2X_NPS } from './nps-tables.js?v=3';
 
 /** 型号注册表: 数据 item type → 解码参数 */
 export const MODELS = {
@@ -160,7 +160,9 @@ export function createDecodeContext() {
  * @param {object} pkt InnoPcReader.packets() 产出的 packet（kind==='data'）
  * @param {object} model MODELS 中的型号描述
  * @param {object} ctx createDecodeContext() 创建（表已加载）
- * @param {{push:Function}} sink push(x, y, z, intensity, ring)
+ * @param {{push:Function}} sink push(x, y, z, intensity, ring, attrs)
+ *   ring 与 SDK setRing 一致（Falcon: ring id 表加载后为 rid，否则 scan_id；
+ *   其它型号: scan_id）；attrs 为逐点调试字段（见 PointSink），可省略。
  * @param {object} opts { returns:'first'|'second'|'all', coordinate:'right-hand'|'lidar', nps:boolean }
  * @returns {number} 推入的点数
  */
@@ -169,6 +171,15 @@ export function decodePacketPoints(pkt, model, ctx, sink, opts) {
   const returns = opts.returns || 'first';
   const rightHand = (opts.coordinate || 'right-hand') === 'right-hand';
   const npsEnabled = opts.nps !== false;
+  const pktTsBase = header.tsStartUs / 1e6; // epoch 秒
+  const confidence = header.confidenceLevel; // packet 级，2 bit
+
+  // 逐点字段 scratch（跨点复用，避免每点分配对象）
+  const attrs = {
+    timestamp: 0, scanId: 0, scanIdx: 0, facet: 0, channel: 0, inRoi: 0,
+    elongation: 0, is2ndReturn: 0, multiReturn: 0, firing: 0, confidence,
+    radius: 0, hAngle: 0, vAngle: 0,
+  };
 
   const returnNumber =
     header.multiReturnMode === ReturnMode.TWO_STRONGEST ||
@@ -218,8 +229,12 @@ export function decodePacketPoints(pkt, model, ctx, sink, opts) {
   let o = payloadOff;
   for (let i = 0; i < header.itemNumber; i++, o += unitSize) {
     // ---- block 头 ----
+    // ts_10us / scan_idx 在 FK 17B 头与 compact 10B 头中偏移相同（4 / 6）
+    const blockTs = pktTsBase + dv.getUint16(o + 4, true) / 1e5;
+    const scanIdx = dv.getUint16(o + 6, true);
     let scanId;
     let facet;
+    let inRoi;
     if (isFalcon) {
       // 17B 头: h_angle/v_angle/ts_10us/scan_idx + 9 字节连续位域
       const hAngle = dv.getInt16(o, true);
@@ -229,6 +244,7 @@ export function decodePacketPoints(pkt, model, ctx, sink, opts) {
       const byte8 = dv.getUint8(o + 16);
       scanId = low & 0x1ff;
       facet = (byte8 >>> 3) & 7;
+      inRoi = 0; // FK block 头无 in_roi 位域
       const hDiff1 = signExtend((low >>> 9) & 0x1ff, 9);
       const hDiff2 = signExtend((low >>> 18) & 0x3ff, 10);
       const hDiff3 = signExtend((low >>> 28) | ((high & 0x7f) << 4), 11);
@@ -249,9 +265,9 @@ export function decodePacketPoints(pkt, model, ctx, sink, opts) {
       const pAngle = dv.getInt16(o, true);
       const w = dv.getUint16(o + 8, true);
       scanId = w & 0x1ff;
+      inRoi = (w >>> 9) & 3;
       facet = (w >>> 11) & 7;
       if (isHb) {
-        const scanIdx = dv.getUint16(o + 6, true);
         ctx.hbTable.lookup(scanId, scanIdx, channels, outH, outV);
       } else {
         const setNum = model.sets === 12 ? scanId % 12 : scanId;
@@ -264,35 +280,46 @@ export function decodePacketPoints(pkt, model, ctx, sink, opts) {
     }
 
     // ---- 点 ----
+    attrs.timestamp = blockTs;
+    attrs.scanIdx = scanIdx;
+    attrs.facet = facet;
+    attrs.inRoi = inRoi;
     const pointsOff = o + model.blockHeaderSize;
     for (let ch = 0; ch < channels; ch++) {
       const h = outH[ch];
       if (fovLimit != null && (h < -fovLimit || h > fovLimit)) continue;
       const v = outV[ch];
 
-      // ring（映射后），供 NPS 查表与后续按线束着色等使用
-      let ring;
+      // 映射后的线束号，供 NPS 查表使用（与 SDK 的 ring 语义不同）
+      let mappedRing;
       switch (model.ring) {
         case 'falcon':
-          ring = ctx.ringIdTable?.loaded
+          mappedRing = ctx.ringIdTable?.loaded
             ? ctx.ringIdTable.get(header.scannerDirection, scanId, ch)
             : scanId;
           break;
         case 'robin-w':
-          ring = ROBINW_CHANNEL_MAPPING[scanId * 8 + ch] + facet * 48;
+          mappedRing = ROBINW_CHANNEL_MAPPING[scanId * 8 + ch] + facet * 48;
           break;
         case 'robin-w14':
-          ring = scanId * 8 + ch + facet * 48;
+          mappedRing = scanId * 8 + ch + facet * 48;
           break;
         case 'robin-e1x':
-          ring = ROBINELITE_CHANNEL_MAPPING[(scanId % 12) * 8 + ch] + Math.floor(scanId / 12) * 96;
+          mappedRing = ROBINELITE_CHANNEL_MAPPING[(scanId % 12) * 8 + ch] + Math.floor(scanId / 12) * 96;
           break;
         case 'hb':
-          ring = scanId;
+          mappedRing = scanId;
           break;
         default: // linear (RE2 / RE2X)
-          ring = scanId * 8 + ch;
+          mappedRing = scanId * 8 + ch;
       }
+      // SDK setRing/setScanId 语义: Falcon 有 ring id 表时两者均为 rid，
+      // 其它型号均为原始 scan_id（parser_RWG.hpp:300-301 等）
+      const sdkRing = isFalcon ? mappedRing : scanId;
+      attrs.scanId = sdkRing;
+      attrs.channel = ch;
+      attrs.hAngle = h / ANGLE_UNIT_PER_DEGREE;
+      attrs.vAngle = v / ANGLE_UNIT_PER_DEGREE;
 
       // NPS 校正预计算（每通道一次，对应各 parser 的 nps adjustment 段）
       let npsBase = -1;
@@ -323,7 +350,7 @@ export function decodePacketPoints(pkt, model, ctx, sink, opts) {
             const npsScan =
               model.ring === 'robin-e1x'
                 ? ROBINELITE_CHANNEL_MAPPING[(scanId % 12) * 8 + ch]
-                : ring;
+                : mappedRing;
             npsBase = (npsScan * 64 + hIdx) * 3;
             npsStride = 3; // 表布局 [scan][h][xyz]，相邻 h 表项步长 3
           }
@@ -342,22 +369,37 @@ export function decodePacketPoints(pkt, model, ctx, sink, opts) {
         const po = pointsOff + (ch + m * channels) * pointSize;
         let radius;
         let intensity;
+        let elongation = 0;
+        let is2ndReturn = 0;
+        let firing = 0;
         if (isFalcon) {
           const w = dv.getUint32(po, true);
           radius = w & 0x1ffff; // 17 bits
           intensity = (w >>> 17) & 0xff;
+          is2ndReturn = (w >>> 25) & 1;
+          elongation = (w >>> 28) & 0xf; // 4 bits
         } else if (isRw14) {
           const w = dv.getUint32(po + 4, true);
           radius = (w >>> 8) & 0x7ffff; // 19 bits
           intensity = useReflectance ? dv.getUint16(po, true) : dv.getUint16(po + 2, true);
+          elongation = w & 0x7f; // 7 bits, 单位 ns
+          is2ndReturn = (w >>> 7) & 1;
+          firing = (w >>> 31) & 1;
         } else {
           const w = dv.getUint32(po, true);
           radius = (w >>> 12) & 0x3ffff; // 18 bits
           intensity = w & 0xfff; // 12 bits
+          is2ndReturn = (w >>> 30) & 1;
+          firing = (w >>> 31) & 1; // RWG: 0=weak 1=strong
         }
         if (radius === 0) continue; // 无回波
 
         const d = radius * distScale;
+        attrs.radius = d;
+        attrs.elongation = elongation;
+        attrs.is2ndReturn = is2ndReturn;
+        attrs.multiReturn = m;
+        attrs.firing = firing;
         let x = d * sinV;
         let y = d * cosV * sinH;
         let z = d * cosV * cosH;
@@ -387,7 +429,7 @@ export function decodePacketPoints(pkt, model, ctx, sink, opts) {
           y = -y;
         }
 
-        sink.push(x, y, z, intensity, ring);
+        sink.push(x, y, z, intensity, sdkRing, attrs);
         pushed++;
       }
     }
