@@ -1,6 +1,6 @@
 // Module worker entry for .inno_pc files: parses with seyond-parser (ES module,
 // ../seyond-parser/) and emits the SAME 'full' result shape as pcd.js
-// (meta + centered columns + transfers), so api-shim's static-PCD path —
+// (meta + raw-coordinate columns + transfers), so api-shim's static-PCD path —
 // playback, seek, filters, color fields, point detail — works unchanged.
 //
 // Unlike pcd-web-worker.js (classic worker + importScripts + CJS shims), this
@@ -27,9 +27,9 @@ function post(msg, transfers) {
 }
 
 // Build pcd.js-shaped { meta, columns, rgb, transfers } from parseInnoPc output.
-// x/y/z are centered on the whole-file bounding-box center BEFORE storing as
-// float32 (same rationale as pcd.js: keep sub-cm precision for far-away clouds);
-// meta.center is the applied offset, added back only in the point-detail panel.
+// x/y/z stay in raw file (sensor-origin) coordinates, exactly like pcd.js: the
+// range rings / origin then match the desktop SDK tool, and one outlier frame
+// can never translate the whole recording. meta.center is [0,0,0].
 function buildResult(file, parsed) {
   const frames = parsed.frames;
   let total = 0;
@@ -52,7 +52,7 @@ function buildResult(file, parsed) {
     }
   }
   if (total === 0) throw new Error('inno_pc: no points decoded');
-  const center = [(minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2];
+  const center = [0, 0, 0];
 
   const cx = new Float32Array(total);
   const cy = new Float32Array(total);
@@ -66,9 +66,9 @@ function buildResult(file, parsed) {
     for (let i = 0; i < f.count; i++) {
       const j = i * 4;
       const g = off + i;
-      cx[g] = p[j] - center[0];
-      cy[g] = p[j + 1] - center[1];
-      cz[g] = p[j + 2] - center[2];
+      cx[g] = p[j];
+      cy[g] = p[j + 1];
+      cz[g] = p[j + 2];
       ci[g] = p[j + 3];
     }
     const step = f.sampled ? Math.max(1, Math.ceil(f.sourceCount / f.count)) : 1;
@@ -78,7 +78,7 @@ function buildResult(file, parsed) {
   }
   const columns = { x: cx, y: cy, z: cz, intensity: ci };
 
-  // whole-file per-field [min,max] over the CENTERED columns (color ramp
+  // whole-file per-field [min,max] over the raw columns (color ramp
   // normalization + filter panel defaults, same as pcd.js)
   const fieldRanges = {};
   for (const name of Object.keys(columns)) {
@@ -112,10 +112,7 @@ function buildResult(file, parsed) {
         { name: 'intensity', size: 4, type: 'F', decimals: 0 },
       ],
       center,
-      bounds: {
-        min: [minX - center[0], minY - center[1], minZ - center[2]],
-        max: [maxX - center[0], maxY - center[1], maxZ - center[2]],
-      },
+      bounds: { min: [minX, minY, minZ], max: [maxX, maxY, maxZ] },
       frameCount: multi ? frameMeta.length : 1,
       frames: multi ? frameMeta : null,
       frameTooMany: tooMany,

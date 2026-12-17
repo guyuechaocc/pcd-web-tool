@@ -1313,7 +1313,7 @@ function onPcdCloud(buf, rgbBuf, pointCount, colorField, frameIndex, frameCount,
 
   if (pcdFitPending && pcdMeta) {
     pcdFitPending = false;
-    fitCameraToCloud(pcdMeta);
+    fitCameraToCloud();
   }
 }
 
@@ -1325,21 +1325,21 @@ function restoreCameraUp() {
   else camera.up.set(0, 0, 1);
 }
 
-// Frame a PCD by its bounding sphere (the cloud is already centered on the
-// origin by the parser). The default HOME_POS is a lidar-scale viewpoint and
-// would be far too close for e.g. a 200 m city scan.
-function fitCameraToCloud(meta) {
-  const b = meta.bounds;
-  const dx = b.max[0] - b.min[0];
-  const dy = b.max[1] - b.min[1];
-  const dz = b.max[2] - b.min[2];
-  const radius = Math.max(1e-3, 0.5 * Math.hypot(dx, dy, dz));
+// Frame the CURRENT frame by its bounding sphere (applyCloud computes it).
+// Coordinates are raw file values, so the target is the cloud's own center -
+// not the world origin, which for a geo-referenced cloud can be km away. The
+// default HOME_POS is a lidar-scale viewpoint and would be far too close for
+// e.g. a 200 m city scan.
+function fitCameraToCloud() {
+  const sphere = geometry.boundingSphere;
+  if (!sphere) return;
+  const radius = Math.max(1e-3, sphere.radius);
   const fov = THREE.MathUtils.degToRad(camera.fov);
   const dist = radius / Math.sin(fov / 2) * 1.05;
   const dir = HOME_POS.clone().normalize();
-  camera.position.copy(dir.multiplyScalar(dist));
+  camera.position.copy(sphere.center).add(dir.multiplyScalar(dist));
   restoreCameraUp();
-  controls.target.set(0, 0, 0);
+  controls.target.copy(sphere.center);
   camera.near = Math.max(0.01, radius / 1e4);
   camera.far = Math.max(2000, radius * 20);
   camera.updateProjectionMatrix();
@@ -1353,6 +1353,12 @@ function fitCameraToCloud(meta) {
 }
 
 function resetView() {
+  // PCD coordinates are raw file values: "home" re-frames the shown cloud;
+  // the world origin can be far away from a geo-referenced cloud.
+  if (sourceMode === 'pcd' && lastPointCount > 0 && geometry.boundingSphere) {
+    fitCameraToCloud();
+    return;
+  }
   camera.position.copy(HOME_POS);
   restoreCameraUp();
   controls.target.set(0, 0, 0);

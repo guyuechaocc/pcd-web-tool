@@ -15,16 +15,16 @@
 //             fields: [{ name, size, type, decimals }], center, bounds,
 //             frameCount, frames: [{ id, start, count, step, sourceCount }]|null,
 //             fieldRanges: { <field>: [min,max] } },
-//     columns: { <field>: Float32Array },   // incl. x/y/z, already centered
+//     columns: { <field>: Float32Array },   // incl. x/y/z, raw file coordinates
 //     rgb: Float32Array|null,               // 3 floats per point, 0..255
 //     transfers: ArrayBuffer[] }            // postMessage transfer list
 //
-// x/y/z are centered on the bounding-box center before being stored as
-// Float32: geo-referenced clouds (UTM easting ~1e5 m) would otherwise lose
-// everything below ~1 cm in float32. `meta.center` is the applied offset.
-// Rendering, framing and picking work in those centered coordinates; only the
-// point detail readout (main.js `pcd:pointDetail`) adds the offset back, so the
-// user always sees the coordinates as written in the file.
+// x/y/z are stored AS WRITTEN in the file (no centering): the world origin is
+// the file/sensor origin, so the viewer's range rings, framing and readouts
+// match the desktop SDK tool, and one outlier frame can never translate the
+// rest of the recording. `meta.center` stays [0,0,0] for API compatibility.
+// Trade-off: float32 quantizes geo-referenced coordinates (~1 mm at 10 km) -
+// accepted deliberately in favor of origin parity.
 //
 // A `frame_id` field whose value CHANGES along the point order means the file
 // holds several frames (one point cloud per value). The points are split into
@@ -209,8 +209,8 @@ function colsFor(layout, capacity, withFrameVals = true) {
   const cols = {};
   for (const e of layout.elements) {
     if (e.skip || e.isRgb) continue;   // rgb has its own packed 3-channel buffer
-    // axes are decoded as float64 so a geo-referenced cloud (UTM easting ~1e5 m)
-    // is centered BEFORE it is squeezed into float32 (see finalize)
+    // axes are decoded as float64 so bounds/ranges stay exact; the final
+    // float32 storage keeps the raw file values (see finalize)
     cols[e.col] = e.isAxis ? new Float64Array(capacity) : new Float32Array(capacity);
   }
   const rgbElement = layout.elements.find((e) => e.isRgb && !e.skip) || null;
@@ -560,7 +560,8 @@ function buildFrames(frameVals, count) {
 function finalize(layout, cols, rgb, count, fileName, frameVals, sampling, frameSteps) {
   if (count === 0) throw new Error('PCD contains no valid (finite) x/y/z points');
 
-  // center on the bounding-box center (see the file header comment)
+  // raw file coordinates, no centering (see the file header comment); the
+  // whole-file bbox is kept as meta.bounds for framing / filter hints
   const axisNames = axisColumnNames(layout);
   const x = cols[axisNames.x];
   const y = cols[axisNames.y];
@@ -573,24 +574,18 @@ function finalize(layout, cols, rgb, count, fileName, frameVals, sampling, frame
     if (vy < minY) minY = vy; if (vy > maxY) maxY = vy;
     if (vz < minZ) minZ = vz; if (vz > maxZ) maxZ = vz;
   }
-  const center = [(minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2];
-  const axisOffset = {
-    [axisNames.x]: center[0],
-    [axisNames.y]: center[1],
-    [axisNames.z]: center[2],
-  };
+  const center = [0, 0, 0];
+  const axisSet = new Set(Object.values(axisNames));
 
   const columns = {};
   const transfers = [];
   for (const name of Object.keys(cols)) {
     let view;
-    if (Object.prototype.hasOwnProperty.call(axisOffset, name)) {
-      // float64 -> centered float32, in ONE step (centering after the float32
-      // conversion would quantize a geo-referenced cloud to ~3 cm)
+    if (axisSet.has(name)) {
+      // float64 -> float32, values unchanged
       const src = cols[name];
-      const off = axisOffset[name];
       view = new Float32Array(count);
-      for (let i = 0; i < count; i++) view[i] = src[i] - off;
+      for (let i = 0; i < count; i++) view[i] = src[i];
     } else {
       view = cols[name].subarray(0, count);
     }
@@ -676,10 +671,7 @@ function finalize(layout, cols, rgb, count, fileName, frameVals, sampling, frame
       axes: axisNames,
       fields,
       center,
-      bounds: {
-        min: [minX - center[0], minY - center[1], minZ - center[2]],
-        max: [maxX - center[0], maxY - center[1], maxZ - center[2]],
-      },
+      bounds: { min: [minX, minY, minZ], max: [maxX, maxY, maxZ] },
       frameCount: frames ? frames.length : 1,
       frames,
       frameTooMany: tooMany,
@@ -932,16 +924,9 @@ function scanAsciiIndex(fd, fileSize, dataOffset, layout) {
   };
 }
 
-// Center the axis columns on the whole-file bbox and compute this frame's
-// min/max per field (seeds the running color range in main.js).
-function centerAndRange(decoded, layout, center) {
-  const names = axisColumnNames(layout);
-  const axes = [names.x, names.y, names.z];
-  for (let k = 0; k < 3; k++) {
-    const col = decoded.cols[axes[k]];
-    const off = center[k];
-    for (let i = 0; i < decoded.count; i++) col[i] -= off;
-  }
+// Compute this frame's min/max per field (seeds the running color range in
+// main.js). Coordinates stay raw - no centering (see the file header comment).
+function computeRanges(decoded) {
   const ranges = {};
   for (const name of Object.keys(decoded.cols)) {
     const col = decoded.cols[name];
@@ -1076,7 +1061,7 @@ class PcdStream {
       ? decodeBinary(readBufferAt(this.fd, f.byteOffset, f.sourceCount * this.layout.stride),
                      0, sub, sampling)
       : decodeAscii(this.fd, f.byteEnd, f.byteOffset, sub, sampling);
-    decoded.ranges = centerAndRange(decoded, this.layout, this.center);
+    decoded.ranges = computeRanges(decoded);
     return decoded;
   }
 
@@ -1214,15 +1199,8 @@ function openPcdStream(filePath) {
       ? scanBinaryIndex(fd, stat.size, dataOffset, layout)
       : scanAsciiIndex(fd, stat.size, dataOffset, layout);
     if (!scan) return null;
-    const center = [
-      (scan.bbox.min[0] + scan.bbox.max[0]) / 2,
-      (scan.bbox.min[1] + scan.bbox.max[1]) / 2,
-      (scan.bbox.min[2] + scan.bbox.max[2]) / 2,
-    ];
-    const bounds = {
-      min: scan.bbox.min.map((v, i) => v - center[i]),
-      max: scan.bbox.max.map((v, i) => v - center[i]),
-    };
+    const center = [0, 0, 0];   // raw coordinates; kept for API compatibility
+    const bounds = scan.bbox;
     keep = true;
     return new PcdStream({
       fd,

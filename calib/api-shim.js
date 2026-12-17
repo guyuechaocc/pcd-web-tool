@@ -31,7 +31,7 @@
   const CALIB_MAX_TOTAL_POINTS = 20000000;
 
   let calibClouds = [];      // { id, path, fileName, meta, color }
-  let calibOrigin = null;    // first cloud's center = shared display origin
+  let calibOrigin = null;    // first cloud's center ([0,0,0]) = shared display origin
   let calibSeq = 1;
   let calibQueue = Promise.resolve();   // serial: never two parsers at once
 

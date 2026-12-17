@@ -5,10 +5,10 @@
 // points and target points - either by clicking the cloud or by typing
 // coordinates, then solves the rigid transform p_target = R * p_source + t.
 //
-// Coordinates kept in `pairs` are the file's ORIGINAL coordinates (vertex +
-// cloud.center); the 3D view works in a shared frame (raw - origin, origin =
-// first file's center) and each cloud carries its own offset plus an optional
-// preview transform.
+// Coordinates kept in `pairs` are the file's ORIGINAL coordinates (pcd.js no
+// longer centers: vertices are raw and cloud.center is [0,0,0]); the 3D view
+// works in a shared frame (raw - origin, origin = first file's raw origin) and
+// each cloud carries an optional preview transform.
 import * as THREE from './vendor/three.module.js';
 import { TrackballControls } from './vendor/TrackballControls.js';
 import { createCameraNav } from './camera-nav.js';
@@ -94,7 +94,7 @@ scene.add(axes);
 const IDENTITY4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 const clouds = new Map();   // id -> { id, positions, count, center, offset, color, bounds, visible, applyT, obj }
-let origin = null;          // shared display origin (first cloud's center)
+let origin = null;          // shared display origin (first cloud's center = [0,0,0])
 let currentMat = IDENTITY4.slice();
 // point pairs, in file (raw) coordinates. cloudId is kept so the marker can
 // follow that cloud's preview transform; hand-typed points have cloudId null.
@@ -156,8 +156,9 @@ function setSolveStatus(text, kind) {
   solveStatusEl.className = kind || '';
 }
 
-// Geometry vertices are (raw - cloud.center) because pcd.js centers every file
-// on its own bounding box. The view shows the shared frame (raw - origin), so
+// Geometry vertices are (raw - cloud.center); pcd.js keeps raw coordinates, so
+// center is [0,0,0] and the compensation below degenerates to A = [R | t -
+// origin]. Kept generic. The view shows the shared frame (raw - origin), so
 // with transform M (raw -> raw, `p_target = M * p_source`) a vertex must land
 // at M * raw - origin:
 //   A * (raw - center) + ... = R * raw + t - origin
@@ -181,7 +182,7 @@ function cloudDisplayMatrix(center, m4) {
   );
 }
 
-// identity transform: each cloud just moves to the shared origin
+// no preview: place the cloud in the shared frame (identity with raw coordinates)
 function cloudBaseMatrix(center) {
   const [ox, oy, oz] = origin || [0, 0, 0];
   return new THREE.Matrix4().makeTranslation(center[0] - ox, center[1] - oy, center[2] - oz);
@@ -230,7 +231,7 @@ function onCloud(payload, buf) {
   });
   const obj = new THREE.Points(geo, mat);
   obj.matrixAutoUpdate = false;
-  obj.frustumCulled = false;   // bounds are centered coordinates, already handled
+  obj.frustumCulled = false;   // placement lives in the cloud matrix; culling stays off
   scene.add(obj);
 
   const cloud = {

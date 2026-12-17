@@ -288,13 +288,13 @@
       const first = scan.streams.find((s) => s.dataPacketCount > 0) || scan.streams[0];
       selectedKey = first ? first.key : null;
       $('frame-index').value = '1';
-      $('drop').classList.add('hidden');
+      renderDrop();
       renderAll();
       setStatus('');
     } catch (err) {
       showError(t('pc.err', { msg: err.message }));
       setStatus('');
-      if (!scan) $('drop').classList.remove('hidden');
+      renderDrop();
     } finally {
       busy = false;
       renderExport();
@@ -312,6 +312,15 @@
 
   // ---- drop zone ----
   const drop = $('drop');
+  // The zone is never hidden: once a file is loaded it shrinks to a compact
+  // "drop to replace" bar. Text swaps via data-i18n so language toggles work.
+  function renderDrop() {
+    const loaded = !!scan;
+    drop.classList.toggle('loaded', loaded);
+    const main = drop.querySelector('.drop-main');
+    main.dataset.i18n = loaded ? 'pc.dropReplace' : 'pc.drop';
+    main.textContent = t(main.dataset.i18n);
+  }
   drop.addEventListener('click', () => $('file-input').click());
   $('file-input').addEventListener('change', (e) => {
     if (e.target.files[0]) loadFile(e.target.files[0]);
@@ -325,6 +334,7 @@
     drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); });
   }
   drop.addEventListener('drop', (e) => {
+    e.stopPropagation(); // handled here; the document handler covers drops elsewhere
     const f = e.dataTransfer.files[0];
     if (f) loadFile(f);
   });
@@ -457,8 +467,7 @@
     renderFrameInfo();
   });
 
-  // ---- load another / remove ----
-  $('btn-another').addEventListener('click', () => $('file-input').click());
+  // ---- remove ----
   $('btn-remove').addEventListener('click', async () => {
     if (busy) return;
     await request('close', {});
@@ -468,7 +477,7 @@
     for (const id of ['file-panel', 'streams-panel', 'table-panel', 'export-panel', 'another-row']) {
       $(id).classList.add('hidden');
     }
-    $('drop').classList.remove('hidden');
+    renderDrop();
   });
 
   // ---- language toggle (same single-button pattern as the timestamp page) ----

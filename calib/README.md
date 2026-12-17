@@ -14,7 +14,7 @@ python3 -m http.server 8080 --directory .
 ## Features
 
 - Drag in multiple `.pcd` files / "Add PCD" multi-select (ascii / binary; `binary_compressed` reports a clear error)
-- Multiple clouds overlaid in their own file coordinates (first file's center as the shared origin); per-cloud "Transform" preview checkbox
+- Multiple clouds overlaid in their own file coordinates (raw, no centering; the first file's origin is the shared origin); per-cloud "Transform" preview checkbox
 - Click the cloud to collect "source point → target point" pairs in sequence / manual point-pair input / pick buttons
 - Horn quaternion solver for the rigid transform (≥3 pairs); matrix ⇄ xyz/rpy two-way sync across all three representations (rpy = ZYX intrinsic rotations, degrees)
 - Residual table (RMS / max error / per-pair error); export JSON / TXT (**browser download**)
