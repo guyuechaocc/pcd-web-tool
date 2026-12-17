@@ -1,22 +1,37 @@
-// Module worker for the pcap page: scans captures, extracts streams and
-// decodes/exports on demand. The pcap buffer, the extracted stream and the
+// Module worker for the lidar-data page: scans pcap captures AND .inno_pc
+// recordings (format auto-detected by magic), extracts streams and
+// decodes/exports on demand. The file buffer, the extracted stream and the
 // decoded frames all stay in the worker; only stats and export buffers cross
 // to the main thread (transferred, not copied).
 //
 // NOTE: static import on purpose — dynamic import() inside module workers
 // hangs in some Chrome builds (verified on 148 headless, same as the viewer's
-// inno-web-worker.js). The worker URL carries the cache-bust query (?v=...);
-// the library files revalidate through normal HTTP caching.
+// inno-web-worker.js). The worker URL carries the cache-bust query (?v=...),
+// and so do the library imports below: SimpleHTTP sends no Cache-Control, so
+// browsers heuristically cache the library files for hours WITHOUT
+// revalidating, and a hard reload does NOT bypass the cache for worker module
+// imports (verified on Chrome 148 headless). A stale index.js missing a new
+// export kills the worker with an empty-message error event and nothing in
+// the console. Convention: whenever a seyond-parser file changes, bump the
+// ?v= on these imports AND the worker URL in pcap.js (and pcap.js?v= in
+// index.html), so every URL in the chain is new.
 'use strict';
 
-import { scanPcap, extractStream, checkAngleTableFile, decodeFrameFromStream } from '../seyond-parser/pcap.js';
+import {
+  scanPcap, extractStream, checkAngleTableFile, decodeFrameFromStream,
+  PCAP_MAGIC_US, PCAP_MAGIC_NS,
+} from '../seyond-parser/pcap.js?v=2';
+import { scanInnoPc, MAGIC_DATA_PACKET, MAGIC_STATUS_PACKET } from '../seyond-parser/index.js?v=2';
 
 const MAX_FILE_BYTES = 2 * 1024 ** 3; // same cap as the viewer
 
-let pcapBuf = null;        // Uint8Array of the loaded capture
+let mode = null;           // 'pcap' | 'inno'
+let pcapBuf = null;        // Uint8Array of the loaded file (pcap OR inno_pc)
 let scan = null;           // scanPcap result (streams carry frame byte ranges)
+let innoScan = null;       // scanInnoPc result ({ inno, stream })
 let tablePacket = null;    // validated external angle-table packet
 let extractedCache = null; // { key, withTable, u8 } — invalidated on table change
+let innoCache = null;      // { withTable, u8 } — inno file + prepended table
 
 function post(msg, transfers) {
   if (transfers && transfers.length > 0) self.postMessage(msg, transfers);
@@ -38,6 +53,22 @@ function ensureExtracted(key) {
   }
   const u8 = extractStream(pcapBuf, key, withTable ? { tablePacket } : {});
   extractedCache = { key, withTable, u8 };
+  return u8;
+}
+
+// inno mode: the file IS the extracted stream. With an external table it must
+// be prepended once (same contract as extractStream), because
+// decodeFrameFromStream offsets frame ranges by opts.tablePacket.length.
+function ensureInnoExtracted() {
+  const withTable = !!tablePacket;
+  if (innoCache && innoCache.withTable === withTable) return innoCache.u8;
+  let u8 = pcapBuf;
+  if (withTable) {
+    u8 = new Uint8Array(tablePacket.length + pcapBuf.length);
+    u8.set(tablePacket, 0);
+    u8.set(pcapBuf, tablePacket.length);
+  }
+  innoCache = { withTable, u8 };
   return u8;
 }
 
@@ -75,12 +106,33 @@ self.onmessage = (e) => {
   const { cmd, reqId } = e.data;
   try {
     if (cmd === 'scan') {
-      if (e.data.buffer.byteLength > MAX_FILE_BYTES) throw new Error('pcap: file too large (> 2 GiB)');
+      if (e.data.buffer.byteLength > MAX_FILE_BYTES) throw new Error('file too large (> 2 GiB)');
       pcapBuf = new Uint8Array(e.data.buffer);
       tablePacket = null;
       extractedCache = null;
-      scan = scanPcap(pcapBuf);
-      post({ type: 'scan', reqId, scan });
+      innoCache = null;
+      scan = null;
+      innoScan = null;
+      // format detection by magic, not by extension: classic pcap (µs/ns,
+      // little/big endian) vs a raw InnoDataPacket stream (.inno_pc)
+      if (pcapBuf.length < 4) throw new Error('file too small to recognize');
+      const dv = new DataView(pcapBuf.buffer, pcapBuf.byteOffset, pcapBuf.byteLength);
+      const m32 = dv.getUint32(0, true);
+      const m16 = dv.getUint16(0, true);
+      if (m32 === PCAP_MAGIC_US || m32 === PCAP_MAGIC_NS
+        || m32 === 0xd4c3b2a1 || m32 === 0x4d3cb2a1) {
+        mode = 'pcap';
+        scan = scanPcap(pcapBuf);
+        post({ type: 'scan', reqId, mode, scan });
+      } else if (m16 === MAGIC_DATA_PACKET || m16 === MAGIC_STATUS_PACKET) {
+        mode = 'inno';
+        innoScan = scanInnoPc(pcapBuf);
+        // normalize to the scanPcap shape so the UI renders streams uniformly
+        scan = { pcap: null, inno: innoScan.inno, streams: [innoScan.stream] };
+        post({ type: 'scan', reqId, mode, scan });
+      } else {
+        throw new Error('unrecognized file: neither a classic pcap nor an .inno_pc packet stream');
+      }
     } else if (cmd === 'set-table') {
       const bytes = new Uint8Array(e.data.buffer);
       const expectedType = e.data.expectedType != null ? e.data.expectedType : null;
@@ -95,18 +147,24 @@ self.onmessage = (e) => {
       }
       tablePacket = bytes;
       extractedCache = null;
+      innoCache = null;
       post({ type: 'table', reqId, ok: true, tableType: r.header.type, size: bytes.length });
     } else if (cmd === 'clear-table') {
       tablePacket = null;
       extractedCache = null;
+      innoCache = null;
       post({ type: 'table-cleared', reqId });
     } else if (cmd === 'export-inno') {
+      if (mode === 'inno') throw new Error('inno_pc: input is already an .inno_pc file');
       const u8 = ensureExtracted(e.data.streamKey);
       const copy = u8.slice(); // keep the cache; transfer the copy
       post({ type: 'inno', reqId, buffer: copy.buffer, byteLength: copy.length }, [copy.buffer]);
     } else if (cmd === 'export-pcd') {
-      const s = streamByKey(e.data.streamKey);
-      const u8 = ensureExtracted(e.data.streamKey);
+      // inno mode: the file IS the extracted stream; frame byte ranges and the
+      // embedded table range come from scanInnoPc, so the same single-frame
+      // decoder works for both inputs
+      const s = mode === 'inno' ? innoScan.stream : streamByKey(e.data.streamKey);
+      const u8 = mode === 'inno' ? ensureInnoExtracted() : ensureExtracted(e.data.streamKey);
       const opts = {
         returns: e.data.returns || 'first',
         coordinate: e.data.coordinate || 'right-hand',
@@ -123,7 +181,8 @@ self.onmessage = (e) => {
         timestamp: s.frames[e.data.frameIndex].timestamp,
       }, [pcd.buffer]);
     } else if (cmd === 'close') {
-      pcapBuf = null; scan = null; tablePacket = null; extractedCache = null;
+      mode = null; pcapBuf = null; scan = null; innoScan = null;
+      tablePacket = null; extractedCache = null; innoCache = null;
       post({ type: 'closed', reqId });
     } else {
       throw new Error(`pcap-worker: unknown cmd ${cmd}`);

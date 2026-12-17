@@ -56,8 +56,8 @@
     <header>
       <h1>PCD <span class="accent">Web Tool</span></h1>
       <p class="tagline">
-        五个纯静态网页应用：点云查看（PCD / inno_pc）+ 外参标定 + UTC 时间戳转换 + PCAP 解析 + 雷达 HTTP 命令。无后端、无打包器。
-        <span class="en">Five pure-static web apps: point cloud viewing (PCD / inno_pc), extrinsic calibration, UTC timestamp conversion, PCAP parsing + lidar HTTP commands. No backend, no bundler.</span>
+        五个纯静态网页应用：点云查看（PCD / inno_pc）+ 外参标定 + UTC 时间戳转换 + 雷达数据解析 + 雷达 HTTP 命令。无后端、无打包器。
+        <span class="en">Five pure-static web apps: point cloud viewing (PCD / inno_pc), extrinsic calibration, UTC timestamp conversion, lidar data parsing + lidar HTTP commands. No backend, no bundler.</span>
       </p>
     </header>
 
@@ -66,6 +66,12 @@
         <h2>点云查看<span class="en">PCD Viewer</span></h2>
         <p>.pcd / .inno_pc 回放、选点测距、着色与过滤。</p>
         <p class="en">.pcd / .inno_pc playback, picking &amp; measuring, coloring &amp; filters.</p>
+        <span class="go">打开 Open →</span>
+      </a>
+      <a class="card" href="./pcap/">
+        <h2>雷达数据解析<span class="en">Lidar Data Parser</span></h2>
+        <p>pcap / .inno_pc 统计 / 丢包 / 角度表，导出 PCD（pcap 亦可导出 .inno_pc）。</p>
+        <p class="en">pcap / .inno_pc stats / loss / angle tables; PCD export (pcap also exports .inno_pc).</p>
         <span class="go">打开 Open →</span>
       </a>
       <a class="card" href="./calib/">
@@ -78,12 +84,6 @@
         <h2>UTC 时间戳转换<span class="en">Timestamp Converter</span></h2>
         <p>时间戳 ⇄ 日期双向转换，s / ms / µs / ns，BigInt 纳秒精度。</p>
         <p class="en">Timestamp ⇄ date, s / ms / µs / ns, BigInt nanosecond precision.</p>
-        <span class="go">打开 Open →</span>
-      </a>
-      <a class="card" href="./pcap/">
-        <h2>PCAP 解析<span class="en">PCAP Parser</span></h2>
-        <p>Seyond pcap 统计 / 丢包 / 多流，导出 .inno_pc / PCD。</p>
-        <p class="en">Seyond pcap stats / loss / streams, .inno_pc / PCD export.</p>
         <span class="go">打开 Open →</span>
       </a>
       <a class="card wide" href="./device/">

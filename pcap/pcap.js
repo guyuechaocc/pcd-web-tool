@@ -1,5 +1,6 @@
-// pcap page main logic: file drop → worker scan → stats / stream selection →
-// angle-table soft prompt → .inno_pc / PCD export. All parsing, extraction and
+// lidar-data page main logic: file drop (pcap OR .inno_pc, auto-detected in
+// the worker) → stats / stream selection → angle-table soft prompt → PCD
+// export (pcap input can also export .inno_pc). All parsing, extraction and
 // decoding happen in pcap-worker.js; this file only renders and downloads.
 (function () {
   'use strict';
@@ -7,7 +8,7 @@
   const t = (k, vars) => window.i18n.t(k, vars);
 
   // ---- worker plumbing (request/response by reqId) ----
-  const worker = new Worker('pcap-worker.js?v=1', { type: 'module' });
+  const worker = new Worker('pcap-worker.js?v=3', { type: 'module' });
   let nextReqId = 1;
   const pending = new Map();
   worker.onmessage = (e) => {
@@ -34,8 +35,9 @@
 
   // ---- state ----
   let fileName = '';
-  let scan = null;          // scanPcap result from the worker
-  let selectedKey = null;   // chosen stream key (srcIp)
+  let mode = 'pcap';        // 'pcap' | 'inno' (detected by the worker)
+  let scan = null;          // normalized scan result from the worker
+  let selectedKey = null;   // chosen stream key (srcIp, or 'file' for inno_pc)
   let tableInfo = null;     // { name, tableType, size } once validated
   let busy = false;
 
@@ -92,22 +94,40 @@
 
   // ---- rendering ----
   function renderFile() {
-    const p = scan.pcap;
     $('file-name').textContent = fileName;
     const g = $('file-grid');
-    g.replaceChildren(grid([
-      [t('pc.k.fileSize'), fmtBytes(p.byteLength)],
-      [t('pc.k.tsRes'), p.tsResolution === 'ns' ? 'ns' : 'µs'],
-      [t('pc.k.snaplen'), String(p.snaplen)],
-      [t('pc.k.records'), String(p.recordCount)],
-      [t('pc.k.udp'), String(p.udpCount)],
-      [t('pc.k.frag'), String(p.fragmentedCount)],
-      [t('pc.k.skipped'), String(p.skippedRecords)],
-      [t('pc.k.truncated'), String(p.truncatedRecords), p.truncatedRecords ? 'warn' : ''],
-      [t('pc.k.badMagic'), String(p.badMagicPayloads)],
-      [t('pc.k.timeRange'), `${fmtTime(p.firstTs)} → ${fmtTime(p.lastTs)}`],
-      [t('pc.k.duration'), p.durationSec != null ? p.durationSec.toFixed(3) + ' s' : '—'],
-    ]));
+    if (mode === 'inno') {
+      const p = scan.inno;
+      // some firmwares (e.g. Robin W) report boot-relative time in ts_start_us
+      // (< 1e14 ≈ before 1973): show raw seconds instead of a 1970 date
+      const epoch = p.firstTsStartUs != null && p.firstTsStartUs >= 1e14;
+      const range = p.firstTs == null ? '—' : epoch
+        ? `${fmtTime(p.firstTs)} → ${fmtTime(p.lastTs)}`
+        : `${p.firstTs.toFixed(6)} → ${p.lastTs.toFixed(6)} s`;
+      g.replaceChildren(grid([
+        [t('pc.k.fileSize'), fmtBytes(p.byteLength)],
+        [t('pc.k.packets'), String(p.packetCount)],
+        [t('pc.k.packetKinds'), `${p.dataPacketCount} / ${p.statusPacketCount} / ${p.tablePacketCount} / ${p.messagePacketCount}`],
+        [t('pc.k.frames'), String(p.frameCount), 'accent'],
+        [t('pc.k.timeRange'), range],
+        [t('pc.k.duration'), p.durationSec != null ? p.durationSec.toFixed(3) + ' s' : '—'],
+      ]));
+    } else {
+      const p = scan.pcap;
+      g.replaceChildren(grid([
+        [t('pc.k.fileSize'), fmtBytes(p.byteLength)],
+        [t('pc.k.tsRes'), p.tsResolution === 'ns' ? 'ns' : 'µs'],
+        [t('pc.k.snaplen'), String(p.snaplen)],
+        [t('pc.k.records'), String(p.recordCount)],
+        [t('pc.k.udp'), String(p.udpCount)],
+        [t('pc.k.frag'), String(p.fragmentedCount)],
+        [t('pc.k.skipped'), String(p.skippedRecords)],
+        [t('pc.k.truncated'), String(p.truncatedRecords), p.truncatedRecords ? 'warn' : ''],
+        [t('pc.k.badMagic'), String(p.badMagicPayloads)],
+        [t('pc.k.timeRange'), `${fmtTime(p.firstTs)} → ${fmtTime(p.lastTs)}`],
+        [t('pc.k.duration'), p.durationSec != null ? p.durationSec.toFixed(3) + ' s' : '—'],
+      ]));
+    }
     $('file-panel').classList.remove('hidden');
   }
 
@@ -132,27 +152,41 @@
       radio.name = 'stream';
       radio.checked = s.key === selectedKey;
       const name = document.createElement('span');
-      name.textContent = t('pc.stream', { ip: s.srcIp });
+      name.textContent = mode === 'inno' ? t('pc.streamFile') : t('pc.stream', { ip: s.srcIp });
       const model = document.createElement('span');
       model.className = 'model-tag';
       model.textContent = s.lidarName || t('pc.k.unknownModel');
       title.append(radio, name, model);
       const g = document.createElement('div');
       g.className = 'out-grid';
-      const ports = [s.dataPort, s.statusPort, s.messagePort].map((x) => (x == null ? '—' : x)).join(' / ');
-      g.append(grid([
-        [t('pc.k.addr'), `${s.srcIp} → ${s.dstIp}:${s.dstPort}`],
-        [t('pc.k.ports'), ports],
+      // inno_pc has no network layer: address / ports / fragments / latency
+      // do not exist, and the stream size IS the file size (shown above)
+      const rows = [];
+      if (mode !== 'inno') {
+        const ports = [s.dataPort, s.statusPort, s.messagePort].map((x) => (x == null ? '—' : x)).join(' / ');
+        rows.push(
+          [t('pc.k.addr'), `${s.srcIp} → ${s.dstIp}:${s.dstPort}`],
+          [t('pc.k.ports'), ports],
+        );
+      }
+      rows.push(
         [t('pc.k.packets'), String(s.packetCount)],
         [t('pc.k.packetKinds'), `${s.dataPacketCount} / ${s.statusPacketCount} / ${s.tablePacketCount} / ${s.messagePacketCount}`],
-        [t('pc.k.fragPackets'), String(s.fragmentedPackets)],
-        [t('pc.k.streamBytes'), fmtBytes(s.byteLength)],
+      );
+      if (mode !== 'inno') {
+        rows.push(
+          [t('pc.k.fragPackets'), String(s.fragmentedPackets)],
+          [t('pc.k.streamBytes'), fmtBytes(s.byteLength)],
+        );
+      }
+      rows.push(
         [t('pc.k.frames'), String(s.frameCount), 'accent'],
         [t('pc.k.incomplete'), String(s.incompleteFrameCount), s.incompleteFrameCount ? 'warn' : ''],
         [t('pc.k.loss'), s.lossRate == null ? '—' :
           `${s.lostPackets} / ${s.expectedPackets} (${(s.lossRate * 100).toFixed(2)}%)`, s.lostPackets ? 'warn' : ''],
-        [t('pc.k.latency'), fmtLat(s.latencyUs)],
-      ]));
+      );
+      if (mode !== 'inno') rows.push([t('pc.k.latency'), fmtLat(s.latencyUs)]);
+      g.append(grid(rows));
       card.append(title, g);
       card.addEventListener('click', () => selectStream(s.key));
       list.append(card);
@@ -186,7 +220,7 @@
         name: tableInfo.name, type: tableInfo.tableType, size: fmtBytes(tableInfo.size),
       }));
       const btn = document.createElement('button');
-      btn.textContent = '✕';
+      btn.textContent = t('pc.tableRemoveBtn');
       btn.title = t('pc.tableRemove');
       btn.addEventListener('click', async () => {
         await request('clear-table', {});
@@ -218,10 +252,14 @@
     const s = selectedStream();
     $('export-panel').classList.toggle('hidden', !s);
     if (!s) return;
-    const withTable = !!tableInfo || s.hasAngleTable;
-    $('inno-hint').textContent = t('pc.exportInnoHint', {
-      tableNote: withTable ? t('pc.tableNoteWith') : t('pc.tableNoteWithout'),
-    });
+    // .inno_pc export only makes sense for pcap input
+    $('inno-export').classList.toggle('hidden', mode === 'inno');
+    if (mode !== 'inno') {
+      const withTable = !!tableInfo || s.hasAngleTable;
+      $('inno-hint').textContent = t('pc.exportInnoHint', {
+        tableNote: withTable ? t('pc.tableNoteWith') : t('pc.tableNoteWithout'),
+      });
+    }
     const ok = canDecode();
     $('btn-pcd').disabled = !ok || busy || s.frames.length === 0;
     $('pcd-need-table').classList.toggle('hidden', ok);
@@ -283,6 +321,7 @@
       const buf = await file.arrayBuffer();
       const r = await request('scan', { buffer: buf }, [buf]);
       fileName = file.name;
+      mode = r.mode || 'pcap';
       scan = r.scan;
       tableInfo = null;
       const first = scan.streams.find((s) => s.dataPacketCount > 0) || scan.streams[0];
@@ -403,7 +442,7 @@
   // ---- exports ----
   $('btn-inno').addEventListener('click', async () => {
     const s = selectedStream();
-    if (!s || busy) return;
+    if (!s || busy || mode === 'inno') return;
     busy = true;
     clearError();
     setStatus(t('pc.exporting'));
@@ -471,7 +510,7 @@
   $('btn-remove').addEventListener('click', async () => {
     if (busy) return;
     await request('close', {});
-    scan = null; fileName = ''; selectedKey = null; tableInfo = null;
+    scan = null; fileName = ''; selectedKey = null; tableInfo = null; mode = 'pcap';
     clearError(); setStatus('');
     $('frame-index').value = '1';
     for (const id of ['file-panel', 'streams-panel', 'table-panel', 'export-panel', 'another-row']) {

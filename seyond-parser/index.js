@@ -11,6 +11,10 @@
  *   const result = parseInnoPc(arrayBuffer, { returns: 'first' });
  *   // result.frames[i].points: Float32Array [x,y,z,intensity] × count
  *
+ *   import { scanInnoPc } from './seyond-parser/index.js';
+ *   const { inno, stream } = scanInnoPc(arrayBuffer); // 只扫包头，不解码点云
+ *   // stream 与 scanPcap 的流同构，可交给 decodeFrameFromStream 按需单帧解码
+ *
  * 底层 API（流式 / 自定义处理）:
  *   import { InnoPcReader, MODELS, createDecodeContext, decodePacketPoints } from '...';
  *
@@ -18,7 +22,7 @@
  * NPS 毫米级精修校正默认开启（与 SDK 输出逐点一致）；不做 CRC32C 校验。
  */
 
-import { InnoPcReader } from './reader.js';
+import { InnoPcReader, ItemType } from './reader.js';
 import { HvAngleTable, HbAngleTable, RingIdTable, HV_TABLE_HEADER_SIZE } from './tables.js';
 import { MODELS, modelForItemType, createDecodeContext, decodePacketPoints } from './decoders.js';
 
@@ -215,5 +219,152 @@ export function parseInnoPc(input, opts = {}) {
     frameCount: frames.length,
     hasAngleTable: Boolean(ctx.hvTable?.loaded || ctx.hbTable?.loaded),
     frames,
+  };
+}
+
+/**
+ * 扫描 .inno_pc 文件，输出文件概览与单流统计（只读 packet 头，不解码点云，
+ * 无需角度表）。.inno_pc 文件本身就是 extractStream 的输出格式（原始 packet
+ * 顺序拼接），因此返回的 stream 与 scanPcap 的流对象同构：
+ *   - key 固定 'file'，网络相关字段（srcIp / 端口 / 延迟）为 null
+ *   - frames[].start/end 为文件内字节范围，可直接交给
+ *     decodeFrameFromStream(fileBytes, stream, frameIndex, opts) 按需单帧解码
+ *   - 丢包统计对照 SDK parser.hpp::checkAndPublishFrame（expected = maxSubIdx+1）
+ *
+ * @param {ArrayBuffer|Uint8Array} input
+ * @returns {{
+ *   inno: {byteLength:number, packetCount:number, dataPacketCount:number,
+ *          statusPacketCount:number, tablePacketCount:number, messagePacketCount:number,
+ *          otherPacketCount:number, frameCount:number, incompleteFrameCount:number,
+ *          firstTs:number|null, lastTs:number|null, durationSec:number,
+ *          firstTsStartUs:number|null, lastTsStartUs:number|null},
+ *   stream: object,
+ * }}
+ */
+export function scanInnoPc(input) {
+  const reader = new InnoPcReader(input);
+  const s = {
+    key: 'file',
+    srcIp: null, dstIp: null, dstPort: null,
+    dataPort: null, statusPort: null, messagePort: null,
+    model: null, lidarType: null, lidarName: null,
+    needsAngleTable: false, hasAngleTable: false, tableRange: null,
+    packetCount: 0, dataPacketCount: 0, statusPacketCount: 0,
+    tablePacketCount: 0, messagePacketCount: 0, otherPacketCount: 0,
+    fragmentedPackets: 0, byteLength: 0,
+    frameCount: 0, incompleteFrameCount: 0, frames: [], framesTruncated: false,
+    expectedPackets: 0, lostPackets: 0, lossRate: null,
+    firstTs: null, lastTs: null,
+    firstTsStartUs: null, lastTsStartUs: null,
+    latencyUs: null,
+  };
+  let frame = null;
+  const tables = [];
+
+  const setModel = (model) => {
+    s.model = {
+      key: model.key, name: model.name,
+      tableType: model.tableType, angleSource: model.angleSource,
+    };
+    s.lidarType = model.key;
+    s.lidarName = model.name;
+    s.needsAngleTable = model.angleSource !== 'packet';
+  };
+
+  // 帧收尾（完整性判定与 parseInnoPc / scanPcap 一致: lastFlag + subIdx 连续）
+  const finalizeFrame = (end) => {
+    if (!frame) return;
+    s.frameCount++;
+    const isComplete = frame.lastFlag === 1 && frame.packetCount === frame.maxSubIdx + 1;
+    if (!isComplete) s.incompleteFrameCount++;
+    const expected = frame.maxSubIdx + 1;
+    const lost = Math.max(0, expected - frame.packetCount);
+    s.expectedPackets += expected;
+    s.lostPackets += lost;
+    if (s.frames.length < 100000) {
+      s.frames.push({
+        index: frame.idx, start: frame.start, end,
+        timestamp: frame.timestamp, packetCount: frame.packetCount, isComplete,
+        expectedPackets: expected, lostPackets: lost,
+      });
+    } else {
+      s.framesTruncated = true;
+    }
+    frame = null;
+  };
+
+  for (const pkt of reader.packets()) {
+    const packetStart = pkt.offset; // 文件内偏移 == 提取流内偏移
+    s.packetCount++;
+    s.byteLength += pkt.size;
+    if (pkt.kind !== 'data') {
+      s.statusPacketCount++;
+      continue;
+    }
+    const header = pkt.header;
+    if (s.firstTsStartUs === null) s.firstTsStartUs = header.tsStartUs;
+    s.lastTsStartUs = header.tsStartUs;
+
+    if (header.type === ItemType.MESSAGE || header.type === ItemType.MESSAGE_LOG) {
+      s.messagePacketCount++;
+      continue;
+    }
+    const tableModel = TABLE_TO_MODEL.get(header.type);
+    if (tableModel) {
+      s.tablePacketCount++;
+      if (tables.length < 16) tables.push({ type: header.type, start: packetStart, end: packetStart + pkt.size });
+      if (!s.model) setModel(tableModel);
+      if (s.model && header.type === s.model.tableType) s.hasAngleTable = true;
+      continue;
+    }
+    const pktModel = modelForItemType(header.type);
+    if (!pktModel || (s.model && pktModel.key !== s.model.key)) {
+      s.otherPacketCount++; // 未知类型 / 混合型号
+      continue;
+    }
+    if (!s.model) setModel(pktModel);
+    s.dataPacketCount++;
+
+    // 帧边界: idx 变化即收尾上一帧（end 取新 packet 之前的字节位置）
+    if (frame && header.idx !== frame.idx) finalizeFrame(packetStart);
+    if (!frame) {
+      frame = {
+        idx: header.idx, start: packetStart, timestamp: header.tsStartUs / 1e6,
+        packetCount: 0, maxSubIdx: 0, lastFlag: 0,
+      };
+    }
+    frame.packetCount++;
+    if (header.subIdx > frame.maxSubIdx) frame.maxSubIdx = header.subIdx;
+    if (header.isLastSubFrame) frame.lastFlag = 1;
+  }
+  finalizeFrame(s.byteLength);
+
+  if (!s.model || s.dataPacketCount === 0) {
+    throw new Error('inno_pc: no supported point cloud data packet found');
+  }
+  if (s.expectedPackets > 0) s.lossRate = s.lostPackets / s.expectedPackets;
+  const t = tables.find((x) => x.type === s.model.tableType);
+  if (t) s.tableRange = { start: t.start, end: t.end };
+  s.firstTs = s.firstTsStartUs !== null ? s.firstTsStartUs / 1e6 : null;
+  s.lastTs = s.lastTsStartUs !== null ? s.lastTsStartUs / 1e6 : null;
+
+  return {
+    inno: {
+      byteLength: reader.byteLength,
+      packetCount: s.packetCount,
+      dataPacketCount: s.dataPacketCount,
+      statusPacketCount: s.statusPacketCount,
+      tablePacketCount: s.tablePacketCount,
+      messagePacketCount: s.messagePacketCount,
+      otherPacketCount: s.otherPacketCount,
+      frameCount: s.frameCount,
+      incompleteFrameCount: s.incompleteFrameCount,
+      firstTs: s.firstTs,
+      lastTs: s.lastTs,
+      durationSec: s.firstTs !== null ? s.lastTs - s.firstTs : 0,
+      firstTsStartUs: s.firstTsStartUs,
+      lastTsStartUs: s.lastTsStartUs,
+    },
+    stream: s,
   };
 }
