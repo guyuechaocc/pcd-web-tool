@@ -31,6 +31,7 @@
       transition: border-color 0.15s;
     }
     .card:hover { border-color: #2dd4a8; }
+    .card.wide { grid-column: 1 / -1; }
     .card h2 { font-size: 17px; font-weight: 600; margin-bottom: 10px; }
     .card h2 .en { color: #2dd4a8; font-size: 13px; font-weight: 500; margin-left: 6px; }
     .card p { font-size: 13px; line-height: 1.7; }
@@ -55,8 +56,8 @@
     <header>
       <h1>PCD <span class="accent">Web Tool</span></h1>
       <p class="tagline">
-        四个纯静态网页应用：点云查看（PCD / inno_pc）+ 外参标定 + UTC 时间戳转换 + PCAP 解析。无后端、无打包器。
-        <span class="en">Four pure-static web apps: point cloud viewing (PCD / inno_pc), extrinsic calibration, UTC timestamp conversion + PCAP parsing. No backend, no bundler.</span>
+        五个纯静态网页应用：点云查看（PCD / inno_pc）+ 外参标定 + UTC 时间戳转换 + PCAP 解析 + 雷达 HTTP 命令。无后端、无打包器。
+        <span class="en">Five pure-static web apps: point cloud viewing (PCD / inno_pc), extrinsic calibration, UTC timestamp conversion, PCAP parsing + lidar HTTP commands. No backend, no bundler.</span>
       </p>
     </header>
 
@@ -83,6 +84,12 @@
         <h2>PCAP 解析<span class="en">PCAP Parser</span></h2>
         <p>Seyond pcap 统计 / 丢包 / 多流，导出 .inno_pc / PCD。</p>
         <p class="en">Seyond pcap stats / loss / streams, .inno_pc / PCD export.</p>
+        <span class="go">打开 Open →</span>
+      </a>
+      <a class="card wide" href="./device/">
+        <h2>雷达 HTTP 命令<span class="en">Lidar Http Commands</span></h2>
+        <p>拼接雷达 HTTP 命令链接（命令自动补全），新标签页直接查看返回。</p>
+        <p class="en">Build lidar HTTP command links with autocomplete; the reply opens in a new tab.</p>
         <span class="go">打开 Open →</span>
       </a>
     </div>

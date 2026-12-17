@@ -1,6 +1,6 @@
 # PCD Web Tool
 
-Pure static web app: **point cloud viewing** (PCD / inno_pc) + **extrinsic calibration** + **UTC timestamp conversion** + **PCAP parsing**. No backend, no bundler, no third-party libraries (except three.js, MIT).
+Pure static web app: **point cloud viewing** (PCD / inno_pc) + **extrinsic calibration** + **UTC timestamp conversion** + **PCAP parsing** + **lidar HTTP commands**. No backend, no bundler, no third-party libraries (except three.js, MIT).
 
 ## Try it online
 
@@ -9,6 +9,7 @@ Pure static web app: **point cloud viewing** (PCD / inno_pc) + **extrinsic calib
 - Extrinsic calibration: https://guyuechaocc.github.io/pcd-web-tool/calib/
 - UTC timestamp converter: https://guyuechaocc.github.io/pcd-web-tool/timestamp/
 - PCAP parser: https://guyuechaocc.github.io/pcd-web-tool/pcap/
+- Lidar HTTP commands: https://guyuechaocc.github.io/pcd-web-tool/device/
 
 ## Run locally
 
@@ -20,9 +21,10 @@ python3 -m http.server 8080
 # or   http://127.0.0.1:8080/calib/
 # or   http://127.0.0.1:8080/timestamp/
 # or   http://127.0.0.1:8080/pcap/
+# or   http://127.0.0.1:8080/device/
 ```
 
-`calib/` and `timestamp/` are **self-contained and can be deployed independently**; `viewer/` and `pcap/` depend on the sibling `seyond-parser/` (inno_pc / pcap parsing library), so keep the directory structure when deploying.
+`calib/`, `timestamp/` and `device/` are **self-contained and can be deployed independently**; `viewer/` and `pcap/` depend on the sibling `seyond-parser/` (inno_pc / pcap parsing library), so keep the directory structure when deploying.
 
 ## Features
 
@@ -41,6 +43,10 @@ Bidirectional timestamp ⇄ date conversion with s / ms / µs / ns units (auto u
 ### pcap/ — PCAP parsing
 
 Parse Seyond lidar pcap captures entirely in the browser (module worker): file / stream stats (packet kinds, IP fragment reassembly, frame completeness, packet-loss rate per the SDK's `sub_idx` method, transmission latency), multi-stream detection by payload magic (grouped by source IP, data / status / message ports merged); export the raw packet stream as `.inno_pc` (openable in the viewer or SDK); decode any single frame on demand and export binary PCD (returns / coordinate / NPS options). Compact-series lidars need an external angle-table file (soft prompt: `.inno_pc` export works without it, PCD export requires it); the table can be chosen or drag-dropped onto its panel. Remove the loaded file to return to the drop zone. Supports classic pcap (µs/ns, little/big endian), Ethernet + single VLAN, IPv4 / IPv6 with fragment reassembly; pcapng must be re-saved as pcap. Chinese/English UI toggle.
+
+### device/ — Lidar HTTP commands
+
+Build `http://<ip>:<port>/command/?<cmd>` links for the lidar's PCS HTTP service (default port 8010) and open them in a new tab, where the browser shows the reply verbatim. The page itself issues **no requests** — the firmware sends no CORS headers and an HTTPS page (GitHub Pages) cannot fetch a plain-http LAN device, but top-level navigation is not subject to those restrictions, so this works fully static, even on GitHub Pages. Command input with prefix-autocomplete suggestions (list ported from the desktop tool's config-panel HTTP debug tab; ↑/↓ navigate, Tab completes, Enter opens); IP / port / command persist across reloads; one-click URL copy. `set_` / `reg_wr` commands change device state and execute as soon as the link is opened. The browser must be on the same network as the lidar. Chinese/English UI toggle; zero dependencies, no Worker — works even from `file://`.
 
 ### seyond-parser/ — .inno_pc parsing library
 
