@@ -5,6 +5,16 @@
 // and open it as a TOP-LEVEL navigation in a new tab (not subject to CORS /
 // mixed-content restrictions); the browser displays the reply verbatim.
 //
+// The shortcut-download panel uses the same navigation trick for commands
+// whose reply is a FILE (get_anglehv_table, download_internal_file=...):
+// the browser downloads octet-stream - and binary text/plain - by itself.
+// The save name cannot be controlled from here: the `download` attribute is
+// ignored cross-origin, the firmware sends no Content-Disposition, and the
+// /command/<name>?<cmd> path trick (which older PCS firmware ignores, letting
+// the browser pick <name>) 404s on newer firmware. So the links stay on the
+// canonical /command/?<cmd> URL that works everywhere; the browser may save
+// the file as "download" and the hint tells the user to rename it.
+//
 // Input convention matches the desktop tool's config-panel HTTP debug tab
 // (electron-lidar-tool panel-debug.js): the box holds the part AFTER
 // `/command/?`, the prefix is ALWAYS prepended - there is exactly one way to
@@ -20,6 +30,9 @@
   // src/renderer/config-presets.js DEBUG_SUGGESTIONS.http (keep in sync).
   // Entries are the part AFTER `/command/?`; extend by hand as firmware adds
   // commands. Plain strings on purpose - no logic lives in this table.
+  // The file-download commands (get_anglehv_table / download_internal_file)
+  // are web-only additions, not in the desktop list; they are also exposed
+  // as shortcut buttons below.
   const SUGGESTIONS = [
     'get_usage',
     'get_commands',
@@ -89,8 +102,21 @@
     'set_clear_long_duration_test',
     'set_noise_log_enable',
     'set_faults_save_raw',
+    // file downloads (also available as shortcut buttons below)
+    'get_anglehv_table',
+    'download_internal_file=lidar.yaml',
     'reg_rd=0x818',
     'reg_wr=0x818&value=1',
+  ];
+
+  // Shortcut file downloads (rendered as buttons under the command panel).
+  // `file` is the name the user should save the file as - it labels the
+  // button; the browser's actual save name depends on the firmware (see the
+  // header comment). `labelKey` is the i18n prefix, the button text is
+  // `${t(labelKey)} ${file}`.
+  const SHORTCUTS = [
+    { cmd: 'get_anglehv_table', file: 'HVtable.bin', labelKey: 'dev.dlHv' },
+    { cmd: 'download_internal_file=lidar.yaml', file: 'lidar.yaml', labelKey: 'dev.dlYaml' },
   ];
 
   // -------------------------------------------------------------------------
@@ -306,6 +332,54 @@
         el.classList.remove('hidden');
       }
     }
+    renderShortcuts();
+  }
+
+  // -------------------------------------------------------------------------
+  // shortcut downloads (file-returning commands)
+  //
+  // Rows are built once from SHORTCUTS; render() keeps href / disabled state
+  // in sync with the target inputs. Labels are set in renderShortcuts (not
+  // via data-i18n) because they combine the translated prefix with the file
+  // name, and render() re-runs on lang-changed.
+  // -------------------------------------------------------------------------
+  const dlLinks = SHORTCUTS.map((s) => {
+    const row = document.createElement('div');
+    row.className = 'dl-row';
+    const a = document.createElement('a');
+    a.className = 'btn-open disabled';
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.setAttribute('aria-disabled', 'true');
+    const cmd = document.createElement('span');
+    cmd.className = 'dl-cmd';
+    cmd.textContent = s.cmd;
+    row.appendChild(a);
+    row.appendChild(cmd);
+    $('dl-list').appendChild(row);
+    // a disabled "button" is still an <a>: swallow the click explicitly
+    a.addEventListener('click', (e) => {
+      if (a.classList.contains('disabled')) e.preventDefault();
+    });
+    return { a, s };
+  });
+
+  function renderShortcuts() {
+    const ip = $('ip-input').value.trim();
+    const port = $('port-input').value.trim();
+    const ok = validIp(ip) && validPort(port);
+    dlLinks.forEach(({ a, s }) => {
+      a.textContent = t(s.labelKey) + ' ' + s.file;
+      if (ok) {
+        a.href = 'http://' + ip + ':' + port + '/command/?' + s.cmd;
+        a.classList.remove('disabled');
+        a.removeAttribute('aria-disabled');
+      } else {
+        a.removeAttribute('href');
+        a.classList.add('disabled');
+        a.setAttribute('aria-disabled', 'true');
+      }
+    });
   }
 
   let cmdTouched = false;

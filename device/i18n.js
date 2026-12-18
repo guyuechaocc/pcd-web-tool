@@ -26,6 +26,11 @@
       'dev.errPort': '端口需为 1–65535 的整数',
       'dev.errCmd': '请输入命令（/command/? 之后的部分）',
       'dev.hint': '输入 /command/? 之后的部分（如 get_fw_version、set_reflectance_mode=2），前缀自动拼接。本页仅打开链接、不读取响应，需与雷达处于同一网段。set_ / reg_wr 类命令会修改设备状态，打开即执行。',
+      'dev.dlTitle': '快捷下载',
+      'dev.dlTitleSub': 'Quick Downloads',
+      'dev.dlHv': '角度表',
+      'dev.dlYaml': '配置文件',
+      'dev.dlHint': '使用上方目标设备的 IP/端口，点击直接下载文件。HVtable.bin 可作为角度表上传到「pcap 解析」页。部分固件不提供文件名，浏览器可能保存为 download，请按按钮上的名称重命名；返回 buffer busy 时稍候重试。',
     },
     en: {
       'dev.title': 'Lidar Http Commands',
@@ -49,6 +54,11 @@
       'dev.errPort': 'Port must be an integer in 1–65535',
       'dev.errCmd': 'Enter a command (the part after /command/?)',
       'dev.hint': 'Type the part after /command/? (e.g. get_fw_version, set_reflectance_mode=2); the prefix is always prepended. This page only opens the link and never reads the response; the lidar must be on the same network. set_ / reg_wr commands change device state and run as soon as the link is opened.',
+      'dev.dlTitle': 'Quick Downloads',
+      'dev.dlTitleSub': '快捷下载',
+      'dev.dlHv': 'Angle table',
+      'dev.dlYaml': 'Config file',
+      'dev.dlHint': 'Uses the target IP/port above; click to download the file directly. HVtable.bin can be uploaded as an angle table on the pcap page. Some firmware sends no filename, so the browser may save it as "download" - rename it to the name shown on the button. If the device replies "buffer busy", retry shortly.',
     },
   };
 
