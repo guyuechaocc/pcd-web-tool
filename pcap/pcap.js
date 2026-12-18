@@ -1,14 +1,16 @@
 // lidar-data page main logic: file drop (pcap OR .inno_pc, auto-detected in
 // the worker) → stats / stream selection → angle-table soft prompt → PCD
-// export (pcap input can also export .inno_pc). All parsing, extraction and
-// decoding happen in pcap-worker.js; this file only renders and downloads.
+// export (pcap input can also export .inno_pc; a table-less .inno_pc input
+// can export a merged .inno_pc with the uploaded table prepended). All
+// parsing, extraction and decoding happen in pcap-worker.js; this file only
+// renders and downloads.
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
   const t = (k, vars) => window.i18n.t(k, vars);
 
   // ---- worker plumbing (request/response by reqId) ----
-  const worker = new Worker('pcap-worker.js?v=4', { type: 'module' });
+  const worker = new Worker('pcap-worker.js?v=5', { type: 'module' });
   let nextReqId = 1;
   const pending = new Map();
   worker.onmessage = (e) => {
@@ -252,13 +254,19 @@
     const s = selectedStream();
     $('export-panel').classList.toggle('hidden', !s);
     if (!s) return;
-    // .inno_pc export only makes sense for pcap input
-    $('inno-export').classList.toggle('hidden', mode === 'inno');
+    // .inno_pc export: pcap input always; inno input only when the file has
+    // no angle table — the export merges the uploaded table into the head
+    const innoMerge = mode === 'inno' && s.needsAngleTable && !s.hasAngleTable;
+    $('inno-export').classList.toggle('hidden', mode === 'inno' && !innoMerge);
     if (mode !== 'inno') {
       const withTable = !!tableInfo || s.hasAngleTable;
       $('inno-hint').textContent = t('pc.exportInnoHint', {
         tableNote: withTable ? t('pc.tableNoteWith') : t('pc.tableNoteWithout'),
       });
+    } else if (innoMerge) {
+      $('inno-hint').textContent = tableInfo
+        ? t('pc.exportInnoMergeHint') : t('pc.exportInnoMergeNeedTable');
+      $('btn-inno').disabled = !tableInfo || busy;
     }
     const ok = canDecode();
     $('btn-pcd').disabled = !ok || busy || s.frames.length === 0;
@@ -447,15 +455,22 @@
   // ---- exports ----
   $('btn-inno').addEventListener('click', async () => {
     const s = selectedStream();
-    if (!s || busy || mode === 'inno') return;
+    if (!s || busy) return;
+    if (mode === 'inno' && !tableInfo) return; // merge export needs a table
     busy = true;
     clearError();
     setStatus(t('pc.exporting'));
     $('btn-inno').disabled = true;
     try {
       const r = await request('export-inno', { streamKey: s.key });
-      const base = fileName.replace(/\.(pcap|cap)$/i, '') || 'capture';
-      const name = `${base}_${s.srcIp}.inno_pc`;
+      let name;
+      if (mode === 'inno') {
+        const base = fileName.replace(/\.inno_pc$/i, '') || 'recording';
+        name = `${base}_with_table.inno_pc`;
+      } else {
+        const base = fileName.replace(/\.(pcap|cap)$/i, '') || 'capture';
+        name = `${base}_${s.srcIp}.inno_pc`;
+      }
       download(r.buffer, name);
       setStatus(t('pc.saved', { name }), true);
     } catch (err) {

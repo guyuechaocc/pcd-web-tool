@@ -157,8 +157,15 @@ self.onmessage = (e) => {
       innoCache = null;
       post({ type: 'table-cleared', reqId });
     } else if (cmd === 'export-inno') {
-      if (mode === 'inno') throw new Error('inno_pc: input is already an .inno_pc file');
-      const u8 = ensureExtracted(e.data.streamKey);
+      // pcap: extract the selected stream. inno: merge the uploaded angle
+      // table into the file head (only offered when the file lacks a table).
+      let u8;
+      if (mode === 'inno') {
+        if (!tablePacket) throw new Error('inno_pc: upload an angle table before exporting');
+        u8 = ensureInnoExtracted();
+      } else {
+        u8 = ensureExtracted(e.data.streamKey);
+      }
       const copy = u8.slice(); // keep the cache; transfer the copy
       post({ type: 'inno', reqId, buffer: copy.buffer, byteLength: copy.length }, [copy.buffer]);
     } else if (cmd === 'export-pcd') {
