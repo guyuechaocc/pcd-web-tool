@@ -1,6 +1,6 @@
 # PCD Web Tool
 
-Pure static web app: **point cloud viewing** (PCD / inno_pc) + **extrinsic calibration** + **UTC timestamp conversion** + **lidar data parsing** (pcap / inno_pc) + **lidar HTTP commands**. No backend, no bundler, no third-party libraries (except three.js, MIT).
+Pure static web app: **point cloud viewing** (PCD / inno_pc) + **extrinsic calibration** + **UTC timestamp conversion** + **lidar data parsing** (pcap / inno_pc) + **lidar HTTP commands** + **hex viewing**. No backend, no bundler, no third-party libraries (except three.js, MIT).
 
 ## Try it online
 
@@ -10,6 +10,7 @@ Pure static web app: **point cloud viewing** (PCD / inno_pc) + **extrinsic calib
 - UTC timestamp converter: https://guyuechaocc.github.io/pcd-web-tool/timestamp/
 - Lidar data parser: https://guyuechaocc.github.io/pcd-web-tool/pcap/
 - Lidar HTTP commands: https://guyuechaocc.github.io/pcd-web-tool/device/
+- Hex viewer: https://guyuechaocc.github.io/pcd-web-tool/hex/
 
 ## Run locally
 
@@ -22,9 +23,10 @@ python3 -m http.server 8080
 # or   http://127.0.0.1:8080/timestamp/
 # or   http://127.0.0.1:8080/pcap/
 # or   http://127.0.0.1:8080/device/
+# or   http://127.0.0.1:8080/hex/
 ```
 
-`calib/`, `timestamp/` and `device/` are **self-contained and can be deployed independently**; `viewer/` and `pcap/` depend on the sibling `seyond-parser/` (inno_pc / pcap parsing library), so keep the directory structure when deploying.
+`calib/`, `timestamp/`, `device/` and `hex/` are **self-contained and can be deployed independently**; `viewer/` and `pcap/` depend on the sibling `seyond-parser/` (inno_pc / pcap parsing library), so keep the directory structure when deploying.
 
 ## Features
 
@@ -49,6 +51,10 @@ Parse Seyond lidar **pcap captures** and **.inno_pc recordings** entirely in the
 ### device/ — Lidar HTTP commands
 
 Build `http://<ip>:<port>/command/?<cmd>` links for the lidar's PCS HTTP service (default port 8010) and open them in a new tab, where the browser shows the reply verbatim. The page itself issues **no requests** — the firmware sends no CORS headers and an HTTPS page (GitHub Pages) cannot fetch a plain-http LAN device, but top-level navigation is not subject to those restrictions, so this works fully static, even on GitHub Pages. Command input with prefix-autocomplete suggestions (list ported from the desktop tool's config-panel HTTP debug tab; ↑/↓ navigate, Tab completes, Enter opens); IP / port / command persist across reloads; one-click URL copy. `set_` / `reg_wr` commands change device state and execute as soon as the link is opened. The browser must be on the same network as the lidar. Chinese/English UI toggle; zero dependencies, no Worker — works even from `file://`.
+
+### hex/ — Hex viewing
+
+Hex dump for **any local file** (choose or drag-drop; nothing is uploaded): classic offset | 16 hex bytes | ASCII view with virtual scrolling — bytes are read lazily via `File.slice()` in 64 KiB chunks with a small LRU cache, so multi-GB files open instantly without being read into memory. Go-to-offset (`0x1A2B` / `1A2Bh` / decimal); click any byte for the inspector (char / binary / uint8–64 / int8–64 / float32 / float64, little/big endian toggle, two's-complement hex); search hex patterns (`DE AD BE EF`, spaces / `0x` prefixes allowed) or UTF-8 text with prev/next hit navigation (chunked scan that keeps the UI responsive, cancelable, first 10,000 hits). Chinese/English UI toggle; zero dependencies, no Worker — works even from `file://`.
 
 ### seyond-parser/ — .inno_pc parsing library
 

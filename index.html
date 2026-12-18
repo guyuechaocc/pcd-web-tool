@@ -56,8 +56,8 @@
     <header>
       <h1>PCD <span class="accent">Web Tool</span></h1>
       <p class="tagline">
-        五个纯静态网页应用：点云查看（PCD / inno_pc）+ 外参标定 + UTC 时间戳转换 + 雷达数据解析 + 雷达 HTTP 命令。无后端、无打包器。
-        <span class="en">Five pure-static web apps: point cloud viewing (PCD / inno_pc), extrinsic calibration, UTC timestamp conversion, lidar data parsing + lidar HTTP commands. No backend, no bundler.</span>
+        六个纯静态网页应用：点云查看（PCD / inno_pc）+ 外参标定 + UTC 时间戳转换 + 雷达数据解析 + 雷达 HTTP 命令 + Hex 查看。无后端、无打包器。
+        <span class="en">Six pure-static web apps: point cloud viewing (PCD / inno_pc), extrinsic calibration, UTC timestamp conversion, lidar data parsing, lidar HTTP commands + hex viewing. No backend, no bundler.</span>
       </p>
     </header>
 
@@ -86,7 +86,13 @@
         <p class="en">Timestamp ⇄ date, s / ms / µs / ns, BigInt nanosecond precision.</p>
         <span class="go">打开 Open →</span>
       </a>
-      <a class="card wide" href="./device/">
+      <a class="card" href="./hex/">
+        <h2>Hex 查看<span class="en">Hex Viewer</span></h2>
+        <p>任意文件十六进制查看：偏移跳转、字节详情（大小端）、hex / 文本搜索，大文件按需读取。</p>
+        <p class="en">Any-file hex dump: offset jump, byte inspector (endianness), hex / text search, lazy reads for huge files.</p>
+        <span class="go">打开 Open →</span>
+      </a>
+      <a class="card" href="./device/">
         <h2>雷达 HTTP 命令<span class="en">Lidar Http Commands</span></h2>
         <p>拼接雷达 HTTP 命令链接（命令自动补全），新标签页直接查看返回。</p>
         <p class="en">Build lidar HTTP command links with autocomplete; the reply opens in a new tab.</p>
