@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <link rel="icon" type="image/jpeg" href="../assets/favicon.jpeg?v=255683b7" />
+  <title>Hash Calculator</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    .hidden { display: none !important; }
+    html, body { min-height: 100%; }
+    body {
+      background: #0b0f0e; color: #d8e0dc;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 28px 20px 24px; font-size: 13px;
+    }
+    main { width: 100%; max-width: 760px; flex: 1; }
+
+    .top-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+    .top-row a { color: #8a9a93; text-decoration: none; font-size: 12px; }
+    .top-row a:hover { color: #2dd4a8; }
+
+    header { text-align: center; margin-bottom: 26px; }
+    h1 { font-size: 24px; font-weight: 600; letter-spacing: 0.5px; }
+    h1 .accent { color: #2dd4a8; font-size: 16px; font-weight: 500; margin-left: 8px; }
+    .tagline { margin-top: 8px; font-size: 13px; color: #8a9a93; line-height: 1.7; }
+
+    button {
+      background: #151d1a; border: 1px solid #223029; border-radius: 5px;
+      color: #d8e0dc; padding: 4px 12px; font-size: 12px; cursor: pointer;
+    }
+    button:hover { border-color: #2dd4a8; }
+    input[type=text], select, textarea {
+      background: #151d1a; border: 1px solid #223029; border-radius: 4px;
+      color: #d8e0dc; font-size: 13px; padding: 6px 10px;
+    }
+    input[type=text], textarea { font-family: Consolas, monospace; }
+    input[type=text]:focus, select:focus, textarea:focus { border-color: #2dd4a8; outline: none; }
+    select { cursor: pointer; }
+    textarea { width: 100%; min-height: 96px; resize: vertical; line-height: 1.6; }
+
+    .panel {
+      background: #151d1a; border: 1px solid #223029; border-radius: 8px;
+      padding: 16px 18px; margin-bottom: 16px;
+    }
+    .panel-head { display: flex; align-items: baseline; gap: 8px; font-weight: 600; font-size: 14px; margin-bottom: 12px; }
+    .panel-head .en { color: #2dd4a8; font-size: 12px; font-weight: 500; }
+
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+    .row:last-child { margin-bottom: 0; }
+    .row input[type=text] { flex: 1; min-width: 200px; }
+    .out-label { color: #8a9a93; font-size: 12px; white-space: nowrap; }
+
+    #drop {
+      border: 1.5px dashed #2a3a32; border-radius: 8px; padding: 22px 20px;
+      text-align: center; cursor: pointer; margin-top: 12px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    #drop:hover, #drop.over { border-color: #2dd4a8; background: #121a16; }
+    #drop .drop-main { font-size: 14px; margin-bottom: 6px; }
+    #drop .drop-sub { font-size: 12px; color: #8a9a93; line-height: 1.7; }
+    /* Once a file is loaded the zone stays visible as a compact replace bar. */
+    #drop.loaded { padding: 10px 16px; margin-top: 0; }
+    #drop.loaded .drop-main { font-size: 13px; margin-bottom: 0; }
+    #drop.loaded .drop-sub { display: none; }
+
+    #file-name { font-weight: 600; font-family: Consolas, monospace; overflow-wrap: anywhere; }
+    #btn-remove { margin-left: auto; }
+
+    #progress-wrap { height: 4px; background: #223029; border-radius: 2px; overflow: hidden; margin-top: 10px; }
+    #progress-bar { height: 100%; width: 0; background: #2dd4a8; transition: width 0.1s; }
+    .status { color: #8a9a93; font-size: 12px; min-height: 18px; margin-top: 8px; }
+    .err { color: #e5534b; font-size: 12px; margin-top: 8px; line-height: 1.6; overflow-wrap: anywhere; }
+    .hint { color: #5a6a63; font-size: 11px; line-height: 1.6; margin-top: 10px; }
+
+    .out-grid {
+      display: grid; grid-template-columns: 128px minmax(0, 1fr) auto;
+      gap: 7px 12px; align-items: center;
+    }
+    .out-val {
+      font-family: Consolas, monospace; font-size: 13px; color: #d8e0dc;
+      font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+    }
+    .out-val.accent { color: #2dd4a8; }
+    .group-label {
+      grid-column: 1 / -1; color: #8a9a93; font-size: 12px;
+      border-top: 1px solid #223029; padding-top: 10px; margin-top: 4px;
+    }
+    .mini-btn { padding: 1px 8px; font-size: 11px; color: #8a9a93; }
+    .mini-btn:hover { color: #7ef2cf; }
+    .mini-btn.ok { color: #2dd4a8; border-color: #2dd4a8; }
+    .mini-btn.bad { color: #e5534b; border-color: #e5534b; }
+
+    footer { margin-top: 24px; font-size: 12px; color: #8a9a93; text-align: center; }
+    footer a { color: #8a9a93; text-decoration: none; border-bottom: 1px solid #223029; }
+    footer a:hover { color: #2dd4a8; border-color: #2dd4a8; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="top-row">
+      <a href="../" data-i18n="hs.back">← 返回首页</a>
+      <button id="btn-lang">EN</button>
+    </div>
+
+    <header>
+      <h1><span data-i18n="hs.title">哈希计算</span><span class="accent" data-i18n="hs.titleSub">Hash Calculator</span></h1>
+      <p class="tagline" data-i18n="hs.tagline">文本 / 文件一次算全 MD5 与 SHA-1 / SHA-256 / SHA-384 / SHA-512 摘要，可选 HMAC；hex / Base64 输出，逐行复制。</p>
+    </header>
+
+    <section class="panel">
+      <div class="panel-head"><span data-i18n="hs.input">输入</span><span class="en" data-i18n="hs.inputSub">Input</span></div>
+      <div id="text-wrap">
+        <div class="row">
+          <span class="out-label" data-i18n="hs.textMode">文本编码</span>
+          <select id="text-mode">
+            <option value="utf8" data-i18n="hs.utf8">UTF-8 文本</option>
+            <option value="hex" data-i18n="hs.hex">Hex 字节</option>
+          </select>
+          <span class="out-label" id="byte-info"></span>
+        </div>
+        <textarea id="text-input" spellcheck="false" autocomplete="off"
+                  data-i18n-placeholder="hs.textPh" placeholder="输入要计算哈希的文本…"></textarea>
+      </div>
+      <div id="file-info" class="row hidden">
+        <span class="out-val" id="file-name"></span>
+        <span class="out-label" id="file-size"></span>
+        <button id="btn-remove" data-i18n="hs.remove">移除文件</button>
+      </div>
+      <div id="drop">
+        <div class="drop-main" data-i18n="hs.drop">将任意文件拖到这里，或点击选择</div>
+        <div class="drop-sub" data-i18n="hs.dropSub">纯浏览器本地计算，文件不会上传；上限约 2 GiB（浏览器单 ArrayBuffer 限制）</div>
+      </div>
+      <input type="file" id="file-input" hidden />
+      <div id="progress-wrap" class="hidden"><div id="progress-bar"></div></div>
+      <div class="status" id="status"></div>
+      <div class="err hidden" id="err"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><span data-i18n="hs.options">选项</span><span class="en" data-i18n="hs.optionsSub">Options</span></div>
+      <div class="row">
+        <span class="out-label" data-i18n="hs.outFmt">输出格式</span>
+        <select id="out-fmt">
+          <option value="hex-lower" data-i18n="hs.hexLower">Hex（小写）</option>
+          <option value="hex-upper" data-i18n="hs.hexUpper">Hex（大写）</option>
+          <option value="base64" data-i18n="hs.base64">Base64</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="out-label" data-i18n="hs.hmacKey">HMAC 密钥</span>
+        <input type="text" id="hmac-key" spellcheck="false" autocomplete="off"
+               data-i18n-placeholder="hs.hmacKeyPh" placeholder="可选；留空则不计算 HMAC" />
+        <select id="key-mode" data-i18n-title="hs.keyMode">
+          <option value="utf8" data-i18n="hs.utf8">UTF-8 文本</option>
+          <option value="hex" data-i18n="hs.hex">Hex 字节</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><span data-i18n="hs.results">结果</span><span class="en" data-i18n="hs.resultsSub">Results</span></div>
+      <div class="out-grid">
+        <span class="out-label">MD5</span>
+        <span class="out-val" id="out-md5">—</span>
+        <button class="mini-btn" data-copy="out-md5" data-i18n="hs.copy">复制</button>
+        <span class="out-label">SHA-1</span>
+        <span class="out-val" id="out-sha1">—</span>
+        <button class="mini-btn" data-copy="out-sha1" data-i18n="hs.copy">复制</button>
+        <span class="out-label">SHA-256</span>
+        <span class="out-val accent" id="out-sha256">—</span>
+        <button class="mini-btn" data-copy="out-sha256" data-i18n="hs.copy">复制</button>
+        <span class="out-label">SHA-384</span>
+        <span class="out-val" id="out-sha384">—</span>
+        <button class="mini-btn" data-copy="out-sha384" data-i18n="hs.copy">复制</button>
+        <span class="out-label">SHA-512</span>
+        <span class="out-val" id="out-sha512">—</span>
+        <button class="mini-btn" data-copy="out-sha512" data-i18n="hs.copy">复制</button>
+        <span class="group-label" data-i18n="hs.hmacGroup">HMAC（带密钥）</span>
+        <span class="out-label">HMAC-SHA1</span>
+        <span class="out-val" id="out-hmac-sha1">—</span>
+        <button class="mini-btn" data-copy="out-hmac-sha1" data-i18n="hs.copy">复制</button>
+        <span class="out-label">HMAC-SHA256</span>
+        <span class="out-val" id="out-hmac-sha256">—</span>
+        <button class="mini-btn" data-copy="out-hmac-sha256" data-i18n="hs.copy">复制</button>
+        <span class="out-label">HMAC-SHA384</span>
+        <span class="out-val" id="out-hmac-sha384">—</span>
+        <button class="mini-btn" data-copy="out-hmac-sha384" data-i18n="hs.copy">复制</button>
+        <span class="out-label">HMAC-SHA512</span>
+        <span class="out-val" id="out-hmac-sha512">—</span>
+        <button class="mini-btn" data-copy="out-hmac-sha512" data-i18n="hs.copy">复制</button>
+      </div>
+      <div class="hint" data-i18n="hs.hint">MD5 与 SHA-1 的碰撞已被实际构造，仅适合非安全场景的指纹 / 校验；防篡改请用 SHA-256 及以上或 HMAC。</div>
+    </section>
+  </main>
+
+  <footer>
+    <span data-i18n="hs.footer">纯浏览器本地计算 · 文本 / 文件不会上传</span> ·
+    <a href="https://github.com/guyuechaocc/pcd-web-tool">GitHub</a> · MIT License
+  </footer>
+
+  <script src="i18n.js?v=1"></script>
+  <script src="hash.js?v=1"></script>
+</body>
+</html>

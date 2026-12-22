@@ -1,6 +1,6 @@
 # PCD Web Tool
 
-Pure static web app: **point cloud viewing** (PCD / inno_pc) + **extrinsic calibration** + **UTC timestamp conversion** + **lidar data parsing** (pcap / inno_pc) + **lidar HTTP commands** + **hex viewing**. No backend, no bundler, no third-party libraries (except three.js, MIT).
+Pure static web app: **point cloud viewing** (PCD / inno_pc) + **extrinsic calibration** + **UTC timestamp conversion** + **lidar data parsing** (pcap / inno_pc) + **lidar HTTP commands** + **hex viewing** + **hash calculation**. No backend, no bundler, no third-party libraries (except three.js, MIT).
 
 ## Try it online
 
@@ -11,6 +11,7 @@ Pure static web app: **point cloud viewing** (PCD / inno_pc) + **extrinsic calib
 - Lidar data parser: https://guyuechaocc.github.io/pcd-web-tool/pcap/
 - Lidar HTTP commands: https://guyuechaocc.github.io/pcd-web-tool/device/
 - Hex viewer: https://guyuechaocc.github.io/pcd-web-tool/hex/
+- Hash calculator: https://guyuechaocc.github.io/pcd-web-tool/hash/
 
 ## Run locally
 
@@ -24,9 +25,10 @@ python3 -m http.server 8080
 # or   http://127.0.0.1:8080/pcap/
 # or   http://127.0.0.1:8080/device/
 # or   http://127.0.0.1:8080/hex/
+# or   http://127.0.0.1:8080/hash/
 ```
 
-`calib/`, `timestamp/`, `device/` and `hex/` are **self-contained and can be deployed independently**; `viewer/` and `pcap/` depend on the sibling `seyond-parser/` (inno_pc / pcap parsing library), so keep the directory structure when deploying.
+`calib/`, `timestamp/`, `device/`, `hex/` and `hash/` are **self-contained and can be deployed independently**; `viewer/` and `pcap/` depend on the sibling `seyond-parser/` (inno_pc / pcap parsing library), so keep the directory structure when deploying.
 
 ## Features
 
@@ -55,6 +57,10 @@ Build `http://<ip>:<port>/command/?<cmd>` links for the lidar's PCS HTTP service
 ### hex/ — Hex viewing
 
 Hex dump for **any local file** (choose or drag-drop; nothing is uploaded): classic offset | 16 hex bytes | ASCII view with virtual scrolling — bytes are read lazily via `File.slice()` in 64 KiB chunks with a small LRU cache, so multi-GB files open instantly without being read into memory. Go-to-offset (`0x1A2B` / `1A2Bh` / decimal); click any byte for the inspector (char / binary / uint8–64 / int8–64 / float32 / float64, little/big endian toggle, two's-complement hex); search hex patterns (`DE AD BE EF`, spaces / `0x` prefixes allowed) or UTF-8 text with prev/next hit navigation (chunked scan that keeps the UI responsive, cancelable, first 10,000 hits). Chinese/English UI toggle; zero dependencies, no Worker — works even from `file://`.
+
+### hash/ — Hash calculation
+
+MD5 + SHA-1 / SHA-256 / SHA-384 / SHA-512 digests over **text or any local file** (choose or drag-drop; nothing is uploaded), all algorithms computed in one pass with per-row one-click copy. SHA / HMAC use the native Web Crypto API; MD5 is a zero-dependency incremental in-house implementation (RFC 1321) fed in chunks so large files never block the UI. Optional **HMAC-SHA1 / SHA-256 / SHA-384 / SHA-512** with a key input (UTF-8 / hex). Text input accepts UTF-8 or hex bytes (`DE AD BE EF`, spaces / `0x` prefixes allowed); output switches between hex lowercase / uppercase / Base64 without recomputing. Files are read whole into memory with a read + compute progress bar (Web Crypto digest is not streaming), capped at ≈ **2046 MiB** (the browser's single-ArrayBuffer cap, same as the viewer). MD5 / SHA-1 are flagged as broken for security use. Chinese/English UI toggle; zero dependencies, no Worker — works even from `file://`.
 
 ### seyond-parser/ — .inno_pc parsing library
 
