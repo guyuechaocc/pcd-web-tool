@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>悄悄抬脚尖 1分钟 · 工位1分钟 EP.03</title>
+  <link rel="stylesheet" href="../gongwei/style.css" />
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="glow"></div>
+    <div class="topbar"><i id="topfill"></i></div>
+
+    <!-- 开始页 -->
+    <section class="screen start" id="screen-start">
+      <p class="kicker"><a class="kicker" href="../gongwei/">工位1分钟 · EP.03</a></p>
+      <h1>悄悄抬脚尖 <span>1分钟</span></h1>
+      <p class="desc">勾脚绷脚交替，踝泵促循环。<br/>桌下悄悄抬脚尖，久坐腿不麻。</p>
+      <button class="btn-start" id="btn-start">开始演示</button>
+      <p class="hint">动作缓慢 · 幅度以无疼痛为限 · 下肢疾患请遵医嘱<br/>约 1 分钟 · 无声音</p>
+    </section>
+
+    <!-- 演示页 -->
+    <section class="screen demo hidden" id="screen-demo">
+      <header class="hud">
+        <div class="hud-left">
+          <p class="ep" id="hud-ep">工位1分钟 · EP.03 · LV.1 桌下青铜</p>
+          <h1>悄悄抬脚尖 1分钟</h1>
+        </div>
+        <div class="hud-right">
+          <div class="stat">
+            <span class="label">已超越打工人</span>
+            <span class="value"><b id="hud-pct">0</b><i>%</i></span>
+          </div>
+          <div class="stat">
+            <span class="label">剩余时间</span>
+            <span class="value time" id="hud-left">01:00</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="banner-wrap"><div class="banner" id="banner"></div></div>
+
+      <div class="figure">
+        <svg viewBox="0 0 320 230" aria-hidden="true">
+          <g class="scene">
+            <line x1="20" y1="212" x2="300" y2="212"/>
+            <line x1="42" y1="122" x2="152" y2="122"/>
+            <line x1="56" y1="122" x2="56" y2="212"/>
+            <line x1="140" y1="122" x2="140" y2="212"/>
+            <polyline points="62,100 76,120 108,120"/>
+            <line x1="238" y1="104" x2="232" y2="152"/>
+            <line x1="170" y1="152" x2="236" y2="152"/>
+            <line x1="204" y1="152" x2="204" y2="212"/>
+            <line x1="182" y1="212" x2="226" y2="212"/>
+          </g>
+          <g class="person">
+            <circle cx="201" cy="58" r="16"/>
+            <line x1="201" y1="74" x2="198" y2="150"/>
+            <path d="M199 96 Q 160 118 122 118" fill="none"/>
+            <polyline points="198,150 150,150 120,190 95,183" fill="none"/>
+          </g>
+          <g class="focus" id="focus">
+            <circle class="focus-ring" cx="120" cy="190" r="30"/>
+            <circle class="focus-core" cx="120" cy="190" r="6"/>
+            <g class="focus-lift">
+              <circle cx="120" cy="190" r="24"/>
+              <polyline id="focus-arrow" points="109,196 120,184 131,196" fill="none"/>
+            </g>
+          </g>
+        </svg>
+      </div>
+
+      <div class="phase">
+        <h2 id="phase-title" class="rest">放松</h2>
+        <p id="phase-sub">热身 · 脚踝放松，先找到勾绷的感觉</p>
+      </div>
+
+      <div class="bottom">
+        <div class="ladder">
+          <p class="held">已坚持 <span id="held">00:00</span></p>
+          <p class="beat-pct">超越 <b id="ladder-pct">0%</b></p>
+          <div class="track" id="track">
+            <div class="fill" id="fill"><i class="cursor"></i></div>
+          </div>
+          <p class="bpm"><i></i><span id="bpm-text">120 BPM</span></p>
+        </div>
+        <div class="panel" id="panel">
+          <div class="line" id="line"></div>
+          <div class="holdring" id="holdring"></div>
+          <div class="notes" id="notes"></div>
+          <button class="action" id="action"><i></i><span id="action-label">放松</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 结算页 -->
+    <section class="screen result hidden" id="screen-result">
+      <p class="kicker"><a class="kicker" href="../gongwei/">EP.03 · 工位1分钟</a></p>
+      <svg class="check" viewBox="0 0 120 120">
+        <circle cx="60" cy="60" r="54"/>
+        <path d="M38 62 L54 78 L84 44" fill="none"/>
+      </svg>
+      <h1>01:00 踝泵通关</h1>
+      <div class="badge">今日已超越 99% 的久坐打工人 · LV.5 踝泵王者</div>
+      <p class="sum">悄悄抬脚尖 1分钟 · 共完成 <b id="hits">0</b> 次节拍发力</p>
+      <button class="btn-start" id="btn-retry">再来一次</button>
+    </section>
+  </div>
+  <script src="episode.js"></script>
+  <script src="../gongwei/engine.js"></script>
+</body>
+</html>

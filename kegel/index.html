@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>悄悄缩一下 2分钟 · 工位1分钟 EP.01</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="../gongwei/style.css" />
 </head>
 <body>
   <div class="stage" id="stage">
@@ -60,12 +60,12 @@
             <path d="M199 96 Q 160 118 122 118" fill="none"/>
             <polyline points="198,150 150,150 145,206 126,206" fill="none"/>
           </g>
-          <g class="hip" id="hip">
-            <circle class="hip-ring" cx="198" cy="150" r="42"/>
-            <circle class="hip-core" cx="198" cy="150" r="7"/>
-            <g class="hip-lift" id="hip-lift">
+          <g class="focus" id="focus">
+            <circle class="focus-ring" cx="198" cy="150" r="42"/>
+            <circle class="focus-core" cx="198" cy="150" r="7"/>
+            <g class="focus-lift">
               <circle cx="198" cy="150" r="28"/>
-              <polyline points="187,156 198,144 209,156" fill="none"/>
+              <polyline id="focus-arrow" points="187,156 198,144 209,156" fill="none"/>
             </g>
           </g>
         </svg>
@@ -83,7 +83,7 @@
           <div class="track" id="track">
             <div class="fill" id="fill"><i class="cursor"></i></div>
           </div>
-          <p class="bpm"><i></i>120 BPM</p>
+          <p class="bpm"><i></i><span id="bpm-text">120 BPM</span></p>
         </div>
         <div class="panel" id="panel">
           <div class="line" id="line"></div>
@@ -107,6 +107,7 @@
       <button class="btn-start" id="btn-retry">再来一次</button>
     </section>
   </div>
-  <script src="app.js"></script>
+  <script src="episode.js"></script>
+  <script src="../gongwei/engine.js"></script>
 </body>
 </html>

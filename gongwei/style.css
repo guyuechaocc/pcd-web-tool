@@ -1,4 +1,4 @@
-/* 悄悄缩一下 2分钟 · 纯静态演示页
+/* 工位1分钟 · 共享演示样式（engine.js 配套）
    舞台锁定 9:16（与源视频 1080x1920 同比例），
    内部尺寸用 cqw/cqh（舞台宽/高的 1%），按视频像素测量值换算：
    1cqw = 10.8px@1080, 1cqh = 19.2px@1920 */
@@ -14,6 +14,7 @@ body {
 
 .stage {
   --c: #2ee6a6;
+  --beat: .5s;
   position: relative;
   height: min(100dvh, 177.78vw);
   aspect-ratio: 9 / 16;
@@ -44,7 +45,7 @@ a.kicker:hover { text-decoration: underline; }
 .start h1 { font-size: 7cqw; letter-spacing: .2cqw; }
 .start h1 span { color: var(--c); }
 .start .desc { font-size: 2.6cqw; color: #8a949c; line-height: 1.9; }
-.start .hint { font-size: 2.2cqw; color: #5b656d; }
+.start .hint { font-size: 2.2cqw; color: #5b656d; line-height: 1.8; }
 .btn-start {
   margin-top: 1cqh; padding: 1.6cqh 9cqw; border: none; border-radius: 999px;
   background: var(--c); color: #06131a; font-size: 3cqw; font-weight: 700;
@@ -98,18 +99,19 @@ a.kicker:hover { text-decoration: underline; }
 .figure .scene { stroke: #39434a; stroke-width: 3; stroke-linecap: round; }
 .figure .person { stroke: #f2f5f4; stroke-width: 7.5; stroke-linecap: round; stroke-linejoin: round; fill: none; }
 .figure .person circle { fill: none; }
-.hip-ring {
+.figure .guide { stroke: #ffffff1f; stroke-width: 2; stroke-linecap: round; }
+.focus-ring {
   stroke: var(--c); stroke-width: 2.5; fill: none; opacity: .85;
   transform-box: fill-box; transform-origin: center;
-  animation: hippulse .5s ease-out infinite; transition: stroke .8s;
+  animation: focuspulse var(--beat) ease-out infinite; transition: stroke .8s;
 }
-.hip-core { fill: var(--c); filter: drop-shadow(0 0 8px var(--c)); transition: fill .8s; }
-.hip-lift { opacity: 0; transition: opacity .12s; }
-.hip-lift circle { fill: color-mix(in srgb, var(--c) 80%, #000); stroke: var(--c); stroke-width: 2.5; }
-.hip-lift polyline { stroke: #06131a; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
-.hip.lift .hip-lift { opacity: 1; }
-.hip.lift .hip-core { opacity: 0; }
-@keyframes hippulse {
+.focus-core { fill: var(--c); filter: drop-shadow(0 0 8px var(--c)); transition: fill .8s; }
+.focus-lift { opacity: 0; transition: opacity .12s; }
+.focus-lift circle { fill: color-mix(in srgb, var(--c) 80%, #000); stroke: var(--c); stroke-width: 2.5; }
+.focus-lift polyline { stroke: #06131a; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.focus.lift .focus-lift { opacity: 1; }
+.focus.lift .focus-core { opacity: 0; }
+@keyframes focuspulse {
   0% { transform: scale(.82); opacity: .95; }
   100% { transform: scale(1.12); opacity: .25; }
 }
@@ -143,7 +145,7 @@ a.kicker:hover { text-decoration: underline; }
 .tick::before { content: "– "; }
 .tick.on { color: var(--c); font-weight: 600; }
 .bpm { margin-top: 1.3cqh; font-size: 2cqw; color: #78828a; display: flex; align-items: center; gap: .7cqw; letter-spacing: .1cqw; }
-.bpm i { width: 1.1cqw; height: 1.1cqw; border-radius: 50%; background: var(--c); animation: blink .5s ease-out infinite; transition: background .8s; }
+.bpm i { width: 1.1cqw; height: 1.1cqw; border-radius: 50%; background: var(--c); animation: blink var(--beat) ease-out infinite; transition: background .8s; }
 @keyframes blink { 0% { opacity: 1; } 100% { opacity: .25; } }
 
 /* 音游面板（水平居中，33.4% 宽） */
@@ -186,7 +188,7 @@ a.kicker:hover { text-decoration: underline; }
   position: absolute; left: 50%; width: 6.5cqh; height: 6.5cqh; margin: -3.25cqh 0 0 -3.25cqh;
   border: 2px solid var(--c); border-radius: 50%; z-index: 4; opacity: 0; pointer-events: none;
 }
-.holdring.on { animation: holdpulse .5s ease-out infinite; }
+.holdring.on { animation: holdpulse var(--beat) ease-out infinite; }
 @keyframes holdpulse {
   0% { transform: scale(.8); opacity: .95; }
   100% { transform: scale(1.15); opacity: .2; }
