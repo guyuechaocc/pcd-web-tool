@@ -49,6 +49,11 @@
     footer { margin-top: 40px; font-size: 12px; color: #8a9a93; text-align: center; }
     footer a { color: #8a9a93; text-decoration: none; border-bottom: 1px solid #223029; }
     footer a:hover { color: #2dd4a8; border-color: #2dd4a8; }
+    footer a.fish { display: inline-block; border-bottom: none; margin-left: 10px; vertical-align: -3px; opacity: .55; touch-action: manipulation; }
+    footer a.fish:hover { opacity: 1; }
+    footer a.fish svg { width: 17px; height: 17px; }
+    footer a.fish.armed { color: #2dd4a8; opacity: 1; animation: wiggle .4s ease; }
+    @keyframes wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-12deg); } 75% { transform: rotate(12deg); } }
   </style>
 </head>
 <body>
@@ -120,7 +125,8 @@
   </main>
 
   <footer>
-    <a href="https://github.com/guyuechaocc/pcd-web-tool">GitHub</a> · MIT License
+    <a href="https://github.com/guyuechaocc/pcd-web-tool">GitHub</a> · MIT License<a class="fish" id="fish" href="./gongwei/" title="偷偷摸一下" aria-label="工位1分钟"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 12c4-5 10-6 14-3l5-3-1.5 6L22 18l-5-3c-4 3-10 2-14-3z"/><circle cx="8" cy="11" r="1" fill="currentColor" stroke="none"/></svg></a>
   </footer>
+  <script src="assets/fish.js"></script>
 </body>
 </html>

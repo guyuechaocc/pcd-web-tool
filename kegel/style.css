@@ -1,0 +1,207 @@
+/* 悄悄缩一下 2分钟 · 纯静态演示页
+   舞台锁定 9:16（与源视频 1080x1920 同比例），
+   内部尺寸用 cqw/cqh（舞台宽/高的 1%），按视频像素测量值换算：
+   1cqw = 10.8px@1080, 1cqh = 19.2px@1920 */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  background: #04070a;
+  color: #e8edeb;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.stage {
+  --c: #2ee6a6;
+  position: relative;
+  height: min(100dvh, 177.78vw);
+  aspect-ratio: 9 / 16;
+  max-width: 100vw;
+  margin: 0 auto;
+  overflow: hidden;
+  background: #05090c;
+  container-type: size;
+}
+
+.glow {
+  position: absolute; left: -30%; right: -30%; top: -22%; height: 72%;
+  background: radial-gradient(closest-side, currentColor, transparent 72%);
+  color: var(--c); opacity: .11; pointer-events: none;
+  transition: color 1s;
+}
+.topbar { position: absolute; top: 0; left: 0; right: 0; height: .22cqh; background: #ffffff12; z-index: 5; }
+.topbar i { display: block; height: 100%; width: 0; background: var(--c); transition: background .8s; }
+
+.screen { position: absolute; inset: 0; }
+.screen.hidden { display: none; }
+.kicker { color: var(--c); font-size: 2.2cqw; font-weight: 600; letter-spacing: .3cqw; transition: color .8s; }
+a.kicker { text-decoration: none; }
+a.kicker:hover { text-decoration: underline; }
+
+/* ---------- 开始 / 结算 ---------- */
+.start, .result { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 6cqw; gap: 2.2cqh; }
+.start h1 { font-size: 7cqw; letter-spacing: .2cqw; }
+.start h1 span { color: var(--c); }
+.start .desc { font-size: 2.6cqw; color: #8a949c; line-height: 1.9; }
+.start .hint { font-size: 2.2cqw; color: #5b656d; }
+.btn-start {
+  margin-top: 1cqh; padding: 1.6cqh 9cqw; border: none; border-radius: 999px;
+  background: var(--c); color: #06131a; font-size: 3cqw; font-weight: 700;
+  letter-spacing: .2cqw; cursor: pointer;
+  box-shadow: 0 0 26px color-mix(in srgb, var(--c) 45%, transparent);
+  transition: transform .15s, background .8s;
+}
+.btn-start:hover { transform: scale(1.04); }
+
+.result h1 { font-size: 7.4cqw; letter-spacing: .2cqw; }
+.result .check { width: 27cqw; height: 27cqw; filter: drop-shadow(0 0 18px color-mix(in srgb, var(--c) 55%, transparent)); }
+.result .check circle { stroke: var(--c); stroke-width: 3; fill: none; stroke-dasharray: 340; stroke-dashoffset: 340; }
+.result .check path { stroke: var(--c); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 90; stroke-dashoffset: 90; }
+.result.play .check circle { animation: draw 0.9s ease forwards; }
+.result.play .check path { animation: draw 0.5s ease .6s forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.result .badge {
+  padding: 1.1cqh 4cqw; border: 1px solid var(--c); border-radius: 999px;
+  color: var(--c); font-size: 2.6cqw; font-weight: 600;
+  background: color-mix(in srgb, var(--c) 7%, transparent);
+}
+.result .sum { font-size: 2.4cqw; color: #8a949c; }
+.result .sum b { color: #cfd8d3; }
+
+/* ---------- 演示页（绝对定位，按视频垂直百分比排布） ---------- */
+.demo { transition: opacity .8s; }
+.demo.fade { opacity: 0; }
+
+.hud { position: absolute; top: 11.6cqh; left: 6cqw; right: 6cqw; display: flex; justify-content: space-between; align-items: flex-start; gap: 2cqw; }
+.hud .ep { color: var(--c); font-size: 2.2cqw; font-weight: 600; letter-spacing: .2cqw; transition: color .8s; }
+.hud h1 { font-size: 4.1cqw; letter-spacing: .1cqw; margin-top: .8cqh; }
+.hud-right { display: flex; gap: 3.4cqw; text-align: right; }
+.stat { display: flex; flex-direction: column; gap: .4cqh; }
+.stat .label { font-size: 2cqw; color: #78828a; }
+.stat .value { font-size: 3.7cqw; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat .value i { font-style: normal; font-size: 2.2cqw; }
+.stat .value.time { color: var(--c); transition: color .8s; }
+
+.banner-wrap { position: absolute; top: 20.3cqh; left: 0; right: 0; height: 3.2cqh; display: flex; align-items: center; justify-content: center; }
+.banner {
+  padding: .7cqh 2.8cqw; border: 1px solid var(--c); border-radius: 999px;
+  color: var(--c); font-size: 2.2cqw; font-weight: 600; letter-spacing: .1cqw;
+  background: color-mix(in srgb, var(--c) 8%, transparent);
+  opacity: 0; transform: translateY(-.6cqh);
+  transition: opacity .4s, transform .4s, color .8s, border-color .8s;
+}
+.banner.show { opacity: 1; transform: none; }
+
+.figure { position: absolute; top: 24.3cqh; left: 0; right: 0; display: flex; justify-content: center; }
+.figure svg { width: 30.6cqw; }
+.figure .scene { stroke: #39434a; stroke-width: 3; stroke-linecap: round; }
+.figure .person { stroke: #f2f5f4; stroke-width: 7.5; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+.figure .person circle { fill: none; }
+.hip-ring {
+  stroke: var(--c); stroke-width: 2.5; fill: none; opacity: .85;
+  transform-box: fill-box; transform-origin: center;
+  animation: hippulse .5s ease-out infinite; transition: stroke .8s;
+}
+.hip-core { fill: var(--c); filter: drop-shadow(0 0 8px var(--c)); transition: fill .8s; }
+.hip-lift { opacity: 0; transition: opacity .12s; }
+.hip-lift circle { fill: color-mix(in srgb, var(--c) 80%, #000); stroke: var(--c); stroke-width: 2.5; }
+.hip-lift polyline { stroke: #06131a; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.hip.lift .hip-lift { opacity: 1; }
+.hip.lift .hip-core { opacity: 0; }
+@keyframes hippulse {
+  0% { transform: scale(.82); opacity: .95; }
+  100% { transform: scale(1.12); opacity: .25; }
+}
+
+.phase { position: absolute; top: 39cqh; left: 0; right: 0; text-align: center; }
+.phase h2 { font-size: 4.4cqw; font-weight: 700; letter-spacing: .55cqw; color: var(--c); transition: color .8s; }
+.phase h2.rest { color: #9aa39b; }
+.phase p { margin-top: 1cqh; font-size: 2.2cqw; color: #8a949c; letter-spacing: .1cqw; }
+
+.bottom { position: absolute; top: 50.8cqh; left: 0; right: 0; height: 28.9cqh; }
+
+/* 天梯 */
+.ladder { position: absolute; left: 6.5cqw; top: 0; bottom: 0; width: 28cqw; display: flex; flex-direction: column; }
+.ladder .held { font-size: 2cqw; color: #78828a; font-variant-numeric: tabular-nums; }
+.ladder .beat-pct { font-size: 2.8cqw; font-weight: 700; color: var(--c); margin: .4cqh 0 1.2cqh; transition: color .8s; }
+.track { position: relative; flex: 1; width: .55cqw; margin-left: .7cqw; border-radius: 1cqw; background: #ffffff14; }
+.fill {
+  position: absolute; bottom: 0; left: 0; right: 0; height: 0; border-radius: 1cqw;
+  background: linear-gradient(to top, #2ee6a6, var(--c));
+}
+.fill .cursor {
+  position: absolute; top: -.7cqh; left: 50%; transform: translateX(-50%);
+  width: 1.2cqw; height: 1.2cqw; border-radius: 50%; background: #fff;
+  box-shadow: 0 0 12px var(--c), 0 0 4px var(--c);
+}
+.tick {
+  position: absolute; left: 1.8cqw; transform: translateY(50%);
+  font-size: 2cqw; color: #6b757d; white-space: nowrap; font-variant-numeric: tabular-nums;
+  transition: color .5s;
+}
+.tick::before { content: "– "; }
+.tick.on { color: var(--c); font-weight: 600; }
+.bpm { margin-top: 1.3cqh; font-size: 2cqw; color: #78828a; display: flex; align-items: center; gap: .7cqw; letter-spacing: .1cqw; }
+.bpm i { width: 1.1cqw; height: 1.1cqw; border-radius: 50%; background: var(--c); animation: blink .5s ease-out infinite; transition: background .8s; }
+@keyframes blink { 0% { opacity: 1; } 100% { opacity: .25; } }
+
+/* 音游面板（水平居中，33.4% 宽） */
+.panel {
+  position: absolute; left: 35.6cqw; width: 33.4cqw; top: 0; bottom: 0;
+  border-radius: 2.2cqw;
+  background: #0b0f12b8; border: 1px solid #ffffff10; overflow: hidden;
+}
+.panel::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: #ffffff0d; }
+.line {
+  position: absolute; left: 6%; right: 6%; height: .22cqh; background: #fff;
+  box-shadow: 0 0 10px #ffffff88; z-index: 3;
+}
+.notes { position: absolute; inset: 0; }
+
+.note { position: absolute; left: 14%; right: 14%; z-index: 2; }
+.note .cap {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 2.6cqh; border-radius: 1.1cqw;
+  background: var(--c); color: #06131a; font-size: 2.4cqw; font-weight: 700; letter-spacing: .2cqw;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--c) 40%, transparent);
+}
+.note .tail {
+  position: absolute; left: 7%; right: 7%; top: 0; bottom: 1.3cqh;
+  border-radius: 1.3cqw 1.3cqw 0 0; border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
+  background: linear-gradient(to top, color-mix(in srgb, var(--c) 42%, transparent), color-mix(in srgb, var(--c) 10%, transparent));
+}
+.note.gone { opacity: 0; transition: opacity .3s; }
+
+.burst {
+  position: absolute; left: 50%; width: 6cqh; height: 6cqh; margin: -3cqh 0 0 -3cqh;
+  border: 2px solid var(--c); border-radius: 50%; z-index: 4; pointer-events: none;
+  animation: burst .5s ease-out forwards;
+}
+@keyframes burst {
+  0% { transform: scale(.5); opacity: 1; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+.holdring {
+  position: absolute; left: 50%; width: 6.5cqh; height: 6.5cqh; margin: -3.25cqh 0 0 -3.25cqh;
+  border: 2px solid var(--c); border-radius: 50%; z-index: 4; opacity: 0; pointer-events: none;
+}
+.holdring.on { animation: holdpulse .5s ease-out infinite; }
+@keyframes holdpulse {
+  0% { transform: scale(.8); opacity: .95; }
+  100% { transform: scale(1.15); opacity: .2; }
+}
+
+.action {
+  position: absolute; left: 14%; right: 14%; bottom: 1.8cqh; height: 2.9cqh; z-index: 5;
+  border-radius: 1.1cqw; border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
+  background: #0b0f12; color: #9aa39b; font-size: 2.4cqw; font-weight: 600; letter-spacing: .2cqw;
+  display: flex; align-items: center; justify-content: center; gap: .9cqw;
+  transition: background .12s, color .12s, border-color .8s;
+}
+.action i { width: .9cqw; height: .9cqw; border-radius: 50%; background: currentColor; }
+.action.on {
+  background: color-mix(in srgb, var(--c) 22%, #0b0f12);
+  border-color: var(--c); color: #fff;
+  box-shadow: 0 0 16px color-mix(in srgb, var(--c) 35%, transparent);
+}
