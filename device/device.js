@@ -2,18 +2,24 @@
 // the firmware's HTTP service sends no CORS headers and GitHub Pages (HTTPS)
 // cannot reach a plain-http LAN device anyway. Instead we build
 //   http://<ip>:<port>/command/?<cmd>
-// and open it as a TOP-LEVEL navigation in a new tab (not subject to CORS /
-// mixed-content restrictions); the browser displays the reply verbatim.
+// and open it as a TOP-LEVEL navigation in a new tab; the browser displays
+// the reply verbatim (text replies are not subject to CORS / mixed-content
+// restrictions).
 //
-// The shortcut-download panel uses the same navigation trick for commands
-// whose reply is a FILE (get_anglehv_table, download_internal_file=...):
-// the browser downloads octet-stream - and binary text/plain - by itself.
+// The shortcut-download panel uses the same links for commands whose reply
+// is a FILE (get_anglehv_table, download_internal_file=...). NOTE: on the
+// HTTPS site a plain click does NOT download - Chrome/Edge/Firefox block
+// downloads initiated from a secure page over plain HTTP as mixed-content
+// downloads (the new tab flashes and closes, nothing in chrome://downloads).
+// The hint therefore tells the user to RIGHT-CLICK the button and choose
+// "Save link as...", which works. Direct clicks still work when the page
+// itself is served over HTTP (e.g. local testing).
 // The save name cannot be controlled from here: the `download` attribute is
 // ignored cross-origin, the firmware sends no Content-Disposition, and the
 // /command/<name>?<cmd> path trick (which older PCS firmware ignores, letting
 // the browser pick <name>) 404s on newer firmware. So the links stay on the
-// canonical /command/?<cmd> URL that works everywhere; the browser may save
-// the file as "download" and the hint tells the user to rename it.
+// canonical /command/?<cmd> URL that works everywhere; the hint tells the
+// user to save under the name shown on the button.
 //
 // Input convention matches the desktop tool's config-panel HTTP debug tab
 // (electron-lidar-tool panel-debug.js): the box holds the part AFTER

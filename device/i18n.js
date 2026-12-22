@@ -30,7 +30,7 @@
       'dev.dlTitleSub': 'Quick Downloads',
       'dev.dlHv': '角度表',
       'dev.dlYaml': '配置文件',
-      'dev.dlHint': '使用上方目标设备的 IP/端口，点击直接下载文件。HVtable.bin 可作为角度表上传到「pcap 解析」页。部分固件不提供文件名，浏览器可能保存为 download，请按按钮上的名称重命名；返回 buffer busy 时稍候重试。',
+      'dev.dlHint': '使用上方目标设备的 IP/端口。本站为 HTTPS，浏览器会拦截对 HTTP 设备的直接下载（点击后新标签页一闪而过），请右键按钮选择「链接另存为」，并按按钮上的名称保存（如 HVtable.bin）。HVtable.bin 可作为角度表上传到「pcap 解析」页；返回 buffer busy 时稍候重试。',
     },
     en: {
       'dev.title': 'Lidar Http Commands',
@@ -58,7 +58,7 @@
       'dev.dlTitleSub': '快捷下载',
       'dev.dlHv': 'Angle table',
       'dev.dlYaml': 'Config file',
-      'dev.dlHint': 'Uses the target IP/port above; click to download the file directly. HVtable.bin can be uploaded as an angle table on the pcap page. Some firmware sends no filename, so the browser may save it as "download" - rename it to the name shown on the button. If the device replies "buffer busy", retry shortly.',
+      'dev.dlHint': 'Uses the target IP/port above. This site is HTTPS, and browsers block direct downloads from HTTP devices (the new tab flashes and closes) - right-click the button and choose "Save link as...", saving under the name shown on the button (e.g. HVtable.bin). HVtable.bin can be uploaded as an angle table on the pcap page. If the device replies "buffer busy", retry shortly.',
     },
   };
 
