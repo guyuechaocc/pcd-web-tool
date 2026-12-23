@@ -15,9 +15,9 @@
     <section class="screen start" id="screen-start">
       <p class="kicker"><a class="kicker" href="../gongwei/">工位1分钟 · EP.02</a></p>
       <h1>悄悄颈椎操 <span>1分钟</span></h1>
-      <p class="desc">米字八方向，缓慢到位停三秒。<br/>表面在思考，其实在保养颈椎。</p>
+      <p class="desc">慢侧倾 · 转头看肩 · 沉肩拔高，三关 24 次。<br/>60 BPM 慢节拍，左右分道，转头不绕环。</p>
       <button class="btn-start" id="btn-start">开始演示</button>
-      <p class="hint">缓慢匀速 · 幅度以无疼痛为限 · 禁止快速绕环甩头<br/>颈椎疾患请遵医嘱 · 约 1 分钟 · 无声音</p>
+      <p class="hint">缓慢匀速 · 幅度以无疼痛为限 · 禁止快速绕环甩头<br/>颈椎疾患请遵医嘱 · 约 1 分钟 · BGM 可静音</p>
     </section>
 
     <!-- 演示页 -->
@@ -28,6 +28,10 @@
           <h1>悄悄颈椎操 1分钟</h1>
         </div>
         <div class="hud-right">
+          <button class="mute" id="btn-mute" aria-label="BGM 静音切换" aria-pressed="false" title="BGM 播放中 · 点击静音">
+            <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+            <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/></svg>
+          </button>
           <div class="stat">
             <span class="label">已超越打工人</span>
             <span class="value"><b id="hud-pct">0</b><i>%</i></span>
@@ -43,41 +47,31 @@
 
       <div class="figure">
         <svg viewBox="0 0 320 230" aria-hidden="true">
-          <g class="scene">
-            <line x1="20" y1="212" x2="300" y2="212"/>
-            <line x1="42" y1="122" x2="152" y2="122"/>
-            <line x1="56" y1="122" x2="56" y2="212"/>
-            <line x1="140" y1="122" x2="140" y2="212"/>
-            <polyline points="62,100 76,120 108,120"/>
-            <line x1="238" y1="104" x2="232" y2="152"/>
-            <line x1="170" y1="152" x2="236" y2="152"/>
-            <line x1="204" y1="152" x2="204" y2="212"/>
-            <line x1="182" y1="212" x2="226" y2="212"/>
-          </g>
-          <g class="guide">
-            <line x1="201" y1="22" x2="201" y2="14"/>
-            <line x1="201" y1="94" x2="201" y2="102"/>
-            <line x1="165" y1="58" x2="157" y2="58"/>
-            <line x1="237" y1="58" x2="245" y2="58"/>
-            <line x1="176" y1="33" x2="170" y2="27"/>
-            <line x1="226" y1="33" x2="232" y2="27"/>
-            <line x1="176" y1="83" x2="170" y2="89"/>
-            <line x1="226" y1="83" x2="232" y2="89"/>
+          <g class="pose-arrows">
+            <line x1="160" y1="44" x2="160" y2="26"/>
+            <polyline points="152,34 160,26 168,34"/>
+            <line x1="78" y1="168" x2="78" y2="192"/>
+            <polyline points="71,184 78,192 85,184"/>
+            <line x1="242" y1="168" x2="242" y2="192"/>
+            <polyline points="235,184 242,192 249,184"/>
           </g>
           <g class="person">
-            <circle cx="201" cy="58" r="16"/>
-            <line x1="201" y1="74" x2="198" y2="150"/>
-            <path d="M199 96 Q 160 118 122 118" fill="none"/>
-            <polyline points="198,150 150,150 145,206 126,206" fill="none"/>
-          </g>
-          <g class="focus" id="focus">
-            <circle class="focus-ring" cx="201" cy="58" r="30"/>
-            <circle class="focus-core" cx="201" cy="58" r="6"/>
-            <g class="focus-lift">
-              <circle cx="201" cy="58" r="24"/>
-              <polyline id="focus-arrow" points="190,64 201,52 212,64" fill="none"/>
+            <g class="shoulders">
+              <path d="M95 170 Q160 146 225 170" fill="none"/>
+              <line x1="95" y1="170" x2="93" y2="196"/>
+              <line x1="225" y1="170" x2="227" y2="196"/>
+            </g>
+            <line x1="160" y1="108" x2="160" y2="158"/>
+            <g class="headg">
+              <circle cx="160" cy="80" r="28"/>
+              <path d="M134 72 Q160 46 186 72" fill="none"/>
+              <circle cx="150" cy="82" r="2.5" fill="#6b7280" stroke="none"/>
+              <circle cx="170" cy="82" r="2.5" fill="#6b7280" stroke="none"/>
+              <line x1="153" y1="95" x2="167" y2="95"/>
             </g>
           </g>
+          <path class="neck-arc arc-L" d="M147 112 Q141 132 146 150"/>
+          <path class="neck-arc arc-R" d="M173 112 Q179 132 174 150"/>
         </svg>
       </div>
 
@@ -113,11 +107,12 @@
       </svg>
       <h1>01:00 颈椎通关</h1>
       <div class="badge">今日已超越 99% 的低头打工人 · LV.5 颈椎王者</div>
-      <p class="sum">悄悄颈椎操 1分钟 · 共完成 <b id="hits">0</b> 次方向保持</p>
+      <p class="sum">悄悄颈椎操 1分钟 · 共完成 <b id="hits">0</b> 次缓慢拉伸</p>
       <button class="btn-start" id="btn-retry">再来一次</button>
     </section>
   </div>
   <script src="episode.js"></script>
+  <script src="../gongwei/music.js"></script>
   <script src="../gongwei/engine.js"></script>
 </body>
 </html>

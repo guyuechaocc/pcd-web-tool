@@ -17,7 +17,7 @@
       <h1>悄悄缩一下 <span>2分钟</span></h1>
       <p class="desc">表面波澜不惊，桌下暗自发力。<br/>跟着节拍，从摸鱼青铜一路冲到盆底王者。</p>
       <button class="btn-start" id="btn-start">开始演示</button>
-      <p class="hint">纯页面动画演示 · 约 2 分钟 · 无声音</p>
+      <p class="hint">纯页面动画演示 · 约 2 分钟 · 合成节拍 BGM · 可静音</p>
     </section>
 
     <!-- 演示页 -->
@@ -28,6 +28,10 @@
           <h1>悄悄缩一下 2分钟</h1>
         </div>
         <div class="hud-right">
+          <button class="mute" id="btn-mute" aria-label="BGM 静音切换" aria-pressed="false" title="BGM 播放中 · 点击静音">
+            <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+            <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/></svg>
+          </button>
           <div class="stat">
             <span class="label">已超越打工人</span>
             <span class="value"><b id="hud-pct">0</b><i>%</i></span>
@@ -108,6 +112,7 @@
     </section>
   </div>
   <script src="episode.js"></script>
+  <script src="../gongwei/music.js"></script>
   <script src="../gongwei/engine.js"></script>
 </body>
 </html>

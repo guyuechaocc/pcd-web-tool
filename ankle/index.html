@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>悄悄抬脚尖 1分钟 · 工位1分钟 EP.03</title>
+  <title>悄悄抬脚尖 1分36秒 · 工位1分钟 EP.03</title>
   <link rel="stylesheet" href="../gongwei/style.css" />
 </head>
 <body>
@@ -14,10 +14,10 @@
     <!-- 开始页 -->
     <section class="screen start" id="screen-start">
       <p class="kicker"><a class="kicker" href="../gongwei/">工位1分钟 · EP.03</a></p>
-      <h1>悄悄抬脚尖 <span>1分钟</span></h1>
-      <p class="desc">勾脚绷脚交替，踝泵促循环。<br/>桌下悄悄抬脚尖，久坐腿不麻。</p>
+      <h1>悄悄抬脚尖 <span>1分36秒</span></h1>
+      <p class="desc">勾脚尖 · 踮脚跟 · 抓地，左右分道。<br/>桌下悄悄练，久坐腿不麻。</p>
       <button class="btn-start" id="btn-start">开始演示</button>
-      <p class="hint">动作缓慢 · 幅度以无疼痛为限 · 下肢疾患请遵医嘱<br/>约 1 分钟 · 无声音</p>
+      <p class="hint">动作缓慢 · 幅度以无疼痛为限 · 下肢疾患请遵医嘱<br/>约 1 分 36 秒 · BGM 可静音</p>
     </section>
 
     <!-- 演示页 -->
@@ -25,16 +25,20 @@
       <header class="hud">
         <div class="hud-left">
           <p class="ep" id="hud-ep">工位1分钟 · EP.03 · LV.1 桌下青铜</p>
-          <h1>悄悄抬脚尖 1分钟</h1>
+          <h1>悄悄抬脚尖 1分36秒</h1>
         </div>
         <div class="hud-right">
+          <button class="mute" id="btn-mute" aria-label="BGM 静音切换" aria-pressed="false" title="BGM 播放中 · 点击静音">
+            <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+            <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/></svg>
+          </button>
           <div class="stat">
             <span class="label">已超越打工人</span>
             <span class="value"><b id="hud-pct">0</b><i>%</i></span>
           </div>
           <div class="stat">
             <span class="label">剩余时间</span>
-            <span class="value time" id="hud-left">01:00</span>
+            <span class="value time" id="hud-left">01:36</span>
           </div>
         </div>
       </header>
@@ -58,14 +62,29 @@
             <circle cx="201" cy="58" r="16"/>
             <line x1="201" y1="74" x2="198" y2="150"/>
             <path d="M199 96 Q 160 118 122 118" fill="none"/>
-            <polyline points="198,150 150,150 120,190 95,183" fill="none"/>
+            <polyline points="198,150 168,152 164,204" fill="none"/>
+            <polyline points="198,150 208,152 208,204" fill="none"/>
           </g>
-          <g class="focus" id="focus">
-            <circle class="focus-ring" cx="120" cy="190" r="30"/>
-            <circle class="focus-core" cx="120" cy="190" r="6"/>
+          <g class="shoes">
+            <line x1="164" y1="192" x2="164" y2="202" stroke="#22d3ee" stroke-width="7"/>
+            <line x1="166" y1="207" x2="142" y2="209" stroke="#22d3ee" stroke-width="6"/>
+            <line x1="208" y1="192" x2="208" y2="202" stroke="#fb923c" stroke-width="7"/>
+            <line x1="206" y1="207" x2="231" y2="209" stroke="#fb923c" stroke-width="6"/>
+          </g>
+          <g class="focus" id="focus-L" style="--c:#22d3ee">
+            <circle class="focus-ring" cx="154" cy="205" r="20"/>
+            <circle class="focus-core" cx="154" cy="205" r="5"/>
             <g class="focus-lift">
-              <circle cx="120" cy="190" r="24"/>
-              <polyline id="focus-arrow" points="109,196 120,184 131,196" fill="none"/>
+              <circle cx="154" cy="205" r="16"/>
+              <polyline id="focus-arrow-L" points="145,210 154,200 163,210" fill="none"/>
+            </g>
+          </g>
+          <g class="focus" id="focus-R" style="--c:#fb923c">
+            <circle class="focus-ring" cx="219" cy="205" r="20"/>
+            <circle class="focus-core" cx="219" cy="205" r="5"/>
+            <g class="focus-lift">
+              <circle cx="219" cy="205" r="16"/>
+              <polyline id="focus-arrow-R" points="210,210 219,200 228,210" fill="none"/>
             </g>
           </g>
         </svg>
@@ -101,13 +120,14 @@
         <circle cx="60" cy="60" r="54"/>
         <path d="M38 62 L54 78 L84 44" fill="none"/>
       </svg>
-      <h1>01:00 踝泵通关</h1>
+      <h1>01:36 踝泵通关</h1>
       <div class="badge">今日已超越 99% 的久坐打工人 · LV.5 踝泵王者</div>
-      <p class="sum">悄悄抬脚尖 1分钟 · 共完成 <b id="hits">0</b> 次节拍发力</p>
+      <p class="sum">悄悄抬脚尖 1分36秒 · 共完成 <b id="hits">0</b> 次节拍发力</p>
       <button class="btn-start" id="btn-retry">再来一次</button>
     </section>
   </div>
   <script src="episode.js"></script>
+  <script src="../gongwei/music.js"></script>
   <script src="../gongwei/engine.js"></script>
 </body>
 </html>

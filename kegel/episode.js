@@ -40,7 +40,7 @@ window.EPISODE = (() => {
   chart.push({ hit: 107.5, dur: 3, label: '终极6拍!' });
   chart.push({ hit: 112, dur: 4, label: '最后封神!' });
   return {
-    id: 'EP.01', duration: 120, bpm: 120,
+    id: 'EP.01', duration: 120, bpm: 120, music: 'dance',
     levels, tiers, pct, titles, chart,
     actionOn: '收紧提拉', actionOff: '放松',
     focusCenter: [198, 150],

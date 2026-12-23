@@ -1,5 +1,6 @@
 /* 工位1分钟 · 共享演示引擎：单一时钟驱动时间轴 / 谱面 / 主题
-   每集页面先定义 window.EPISODE（数据表），再引入本文件。 */
+   每集页面先定义 window.EPISODE（数据表），再引入本文件。
+   可选 EP.lanes（左右双车道）/ EP.focusPoints（多部位高亮），不配置时走单焦点旧逻辑。 */
 'use strict';
 
 const EP = window.EPISODE;
@@ -14,6 +15,9 @@ const TIERS = EP.tiers;
 const PCT_PTS = EP.pct;
 const TITLES = EP.titles;
 const chart = EP.chart.slice().sort((a, b) => a.hit - b.hit);
+const LANES = EP.lanes || null;
+const FP = EP.focusPoints || null;
+if (LANES) stage.setAttribute('data-lanes', '');
 
 /* ---- DOM ---- */
 const el = {
@@ -25,6 +29,38 @@ const el = {
   action: $('action'), actionLabel: $('action-label'),
   demo: $('screen-demo'), start: $('screen-start'), result: $('screen-result'), hits: $('hits'),
 };
+
+/* 双车道：左右 note 容器 + L/R 徽章 + 每车道 holdring */
+let laneEls = null, chipsEl = null, rings = null;
+if (LANES) {
+  laneEls = {}; rings = {};
+  for (const s of ['L', 'R']) {
+    const d = document.createElement('div');
+    d.className = 'lane';
+    d.style.left = s === 'L' ? '0' : '50%';
+    el.notes.appendChild(d);
+    laneEls[s] = d;
+    const r = document.createElement('div');
+    r.className = 'holdring';
+    r.style.left = s === 'L' ? '25%' : '75%';
+    el.panel.appendChild(r);
+    rings[s] = r;
+  }
+  chipsEl = document.createElement('div');
+  chipsEl.className = 'lane-chips';
+  for (const s of ['L', 'R']) {
+    const c = document.createElement('span');
+    c.className = 'lane-chip';
+    c.style.setProperty('--c', LANES[s].color);
+    c.textContent = LANES[s].label;
+    chipsEl.appendChild(c);
+  }
+  el.panel.appendChild(chipsEl);
+}
+const focusEls = FP ? {
+  L: { g: $('focus-L'), a: $('focus-arrow-L') },
+  R: { g: $('focus-R'), a: $('focus-arrow-R') },
+} : null;
 
 const ticks = TIERS.map((tier) => {
   const d = document.createElement('div');
@@ -44,6 +80,8 @@ function measure() {
   capH = panelH * 0.09;
   el.line.style.top = lineY + 'px';
   el.holdring.style.top = lineY + 'px';
+  if (rings) for (const r of Object.values(rings)) r.style.top = lineY + 'px';
+  if (chipsEl) chipsEl.style.top = '0';
 }
 addEventListener('resize', measure);
 
@@ -65,15 +103,17 @@ function levelAt(t) {
   for (const l of LEVELS) if (t >= l.t) lv = l;
   return lv;
 }
+const sidesOf = (note) => note.side ? (note.side === 'B' ? ['L', 'R'] : [note.side]) : [null];
 
 /* ---- 运行状态 ---- */
 let clock = 0, lastTs = 0, raf = 0, running = false;
-let curLevel = null, bannerUntil = -1;
-const live = new Map(); // note -> {root, burstDone}
+let curLevel = null, bannerUntil = -1, lastTitle = null;
+const live = new Map(); // note -> { roots: {side: root}, burstDone: {side: bool} }
 
-function spawn(note) {
+function spawn(note, side) {
   const root = document.createElement('div');
   root.className = 'note';
+  if (side) root.style.setProperty('--c', LANES[side].color);
   if (note.dur > 0) {
     const tail = document.createElement('div');
     tail.className = 'tail';
@@ -83,14 +123,16 @@ function spawn(note) {
   cap.className = 'cap';
   cap.textContent = note.label;
   root.appendChild(cap);
-  el.notes.appendChild(root);
-  live.set(note, { root, burstDone: false });
+  (side ? laneEls[side] : el.notes).appendChild(root);
+  return root;
 }
 
-function burst() {
+function burst(side) {
   const b = document.createElement('div');
   b.className = 'burst';
   b.style.top = lineY + 'px';
+  b.style.left = side === 'L' ? '25%' : side === 'R' ? '75%' : '50%';
+  if (side) b.style.setProperty('--c', LANES[side].color);
   el.notes.appendChild(b);
   setTimeout(() => b.remove(), 550);
 }
@@ -101,6 +143,7 @@ function frame(ts) {
   lastTs = ts;
   clock += dt;
   const t = Math.min(clock, DURATION);
+  Music.tick(t);
 
   /* 主题 / 头部 */
   const lv = levelAt(t);
@@ -126,46 +169,80 @@ function frame(ts) {
 
   /* 音符 */
   const lead = (lineY + panelH * 0.25) / speed;
-  let holdActive = false, tapFlash = false, activeDir = null;
+  let holdActive = false, tapFlash = false, activeDir = null, activePose = null;
+  const holdSides = new Set(), activeSides = new Set();
   for (const note of chart) {
     const end = note.hit + note.dur;
+    const sides = sidesOf(note);
     if (t < note.hit - lead || t > end + 0.4) {
       const st = live.get(note);
-      if (st && t > end + 0.4) { st.root.remove(); live.delete(note); }
+      if (st && t > end + 0.4) { for (const r of Object.values(st.roots)) r.remove(); live.delete(note); }
       continue;
     }
-    if (!live.has(note)) spawn(note);
-    const st = live.get(note);
+    let st = live.get(note);
+    if (!st) { st = { roots: {}, burstDone: {} }; live.set(note, st); }
     const capTop = lineY - capH - Math.max(0, note.hit - t) * speed;
-    if (note.dur > 0) {
-      const tailTop = lineY - capH - (end - t) * speed;
-      st.root.style.top = tailTop + 'px';
-      st.root.style.height = Math.max(capH, capTop + capH - tailTop) + 'px';
-      if (t >= note.hit && t <= end) { holdActive = true; activeDir = note.dir ?? null; }
-      if (t > end) st.root.classList.add('gone');
-    } else {
-      st.root.style.top = capTop + 'px';
-      st.root.style.height = capH + 'px';
-      if (Math.abs(t - note.hit) < 0.12) { tapFlash = true; activeDir = note.dir ?? null; }
-      if (t >= note.hit) {
-        if (!st.burstDone) { st.burstDone = true; burst(); }
-        st.root.classList.add('gone');
+    for (const side of sides) {
+      if (!st.roots[side]) st.roots[side] = spawn(note, side);
+      const root = st.roots[side];
+      if (note.dur > 0) {
+        const tailTop = lineY - capH - (end - t) * speed;
+        root.style.top = tailTop + 'px';
+        root.style.height = Math.max(capH, capTop + capH - tailTop) + 'px';
+        if (t > end) root.classList.add('gone');
+      } else {
+        root.style.top = capTop + 'px';
+        root.style.height = capH + 'px';
+        if (t >= note.hit) {
+          if (!st.burstDone[side]) { st.burstDone[side] = true; burst(side); }
+          root.classList.add('gone');
+        }
       }
     }
+    if (note.dur > 0 && t >= note.hit && t <= end) {
+      holdActive = true; activeDir = note.dir ?? null; activePose = note.pose ?? activePose;
+      for (const s of sides) if (s) { holdSides.add(s); activeSides.add(s); }
+    }
+    if (note.dur === 0 && Math.abs(t - note.hit) < 0.12) {
+      tapFlash = true; activeDir = note.dir ?? null; activePose = note.pose ?? activePose;
+      for (const s of sides) if (s) activeSides.add(s);
+    }
   }
+  if (activePose) stage.setAttribute('data-pose', activePose);
+  else stage.removeAttribute('data-pose');
 
   /* 判定反馈：发力中 → 点亮 + 发力文案；间歇 → 灰 + 休息文案 */
   const active = holdActive || tapFlash;
   el.action.classList.toggle('on', active);
   el.actionLabel.textContent = active ? EP.actionOn : EP.actionOff;
-  el.holdring.classList.toggle('on', holdActive);
-  el.focus.classList.toggle('lift', active);
-  const [fx, fy] = EP.focusCenter;
-  el.arrow.setAttribute('transform', `rotate(${activeDir ?? 0} ${fx} ${fy})`);
+  if (rings) {
+    rings.L.classList.toggle('on', holdSides.has('L'));
+    rings.R.classList.toggle('on', holdSides.has('R'));
+  } else {
+    el.holdring.classList.toggle('on', holdActive);
+  }
+  if (focusEls) {
+    for (const s of ['L', 'R']) {
+      focusEls[s].g.classList.toggle('lift', activeSides.has(s));
+      const [fx, fy] = FP[s];
+      focusEls[s].a.setAttribute('transform', `rotate(${activeDir ?? 0} ${fx} ${fy})`);
+    }
+  } else if (el.focus) {
+    el.focus.classList.toggle('lift', active);
+    const [fx, fy] = EP.focusCenter;
+    el.arrow.setAttribute('transform', `rotate(${activeDir ?? 0} ${fx} ${fy})`);
+  }
 
   /* 阶段标题 */
   let cur = TITLES[0];
   for (const x of TITLES) if (t >= x.t) cur = x;
+  if (cur !== lastTitle) {
+    lastTitle = cur;
+    if (chipsEl && cur.laneLabels) {
+      chipsEl.children[0].textContent = cur.laneLabels.L;
+      chipsEl.children[1].textContent = cur.laneLabels.R;
+    }
+  }
   el.title.textContent = cur.title;
   el.title.classList.toggle('rest', !!cur.rest);
   el.sub.textContent = cur.sub;
@@ -176,12 +253,13 @@ function frame(ts) {
 
 function finish() {
   running = false;
+  Music.stop();
   el.demo.classList.add('fade');
   setTimeout(() => {
     el.demo.classList.add('hidden');
     el.demo.classList.remove('fade');
     stage.style.setProperty('--c', '#2ee6a6');
-    el.hits.textContent = chart.length;
+    el.hits.textContent = chart.reduce((n, x) => n + (x.free ? 0 : x.side === 'B' ? (EP.countBoth === 1 ? 1 : 2) : 1), 0);
     el.result.classList.remove('hidden');
     el.result.classList.add('play');
   }, 900);
@@ -189,16 +267,17 @@ function finish() {
 
 function start() {
   cancelAnimationFrame(raf);
-  for (const st of live.values()) st.root.remove();
+  for (const st of live.values()) for (const r of Object.values(st.roots)) r.remove();
   live.clear();
-  el.notes.innerHTML = '';
-  clock = 0; curLevel = null; bannerUntil = -1;
+  for (const d of el.notes.querySelectorAll('.note, .burst')) d.remove();
+  clock = 0; curLevel = null; bannerUntil = -1; lastTitle = null;
   el.banner.classList.remove('show');
   el.result.classList.add('hidden');
   el.result.classList.remove('play');
   el.start.classList.add('hidden');
   el.demo.classList.remove('hidden', 'fade');
   measure();
+  Music.start(EP.music, EP.bpm);
   running = true;
   lastTs = performance.now();
   raf = requestAnimationFrame(frame);
