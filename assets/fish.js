@@ -10,7 +10,7 @@ fish.addEventListener('click', (e) => {
   e.preventDefault();
   armed = true;
   fish.classList.add('armed');
-  fish.title = '再点一下，进入摸鱼时间';
+  fish.title = '偷偷摸一下';
   timer = setTimeout(() => {
     armed = false;
     fish.classList.remove('armed');
