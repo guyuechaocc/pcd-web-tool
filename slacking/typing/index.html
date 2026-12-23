@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>悄悄练打字 · 工位1分钟 番外</title>
+  <link rel="stylesheet" href="../style.css" />
+  <link rel="stylesheet" href="typing.css" />
+</head>
+<body>
+  <div class="stage type-stage" id="stage">
+    <div class="glow"></div>
+    <div class="topbar"><i id="topfill"></i></div>
+
+    <!-- 开始页 -->
+    <section class="screen start" id="screen-start">
+      <p class="kicker"><a class="kicker" href="../">工位1分钟 · 番外</a></p>
+      <h1>悄悄练打字 <span>50 词</span></h1>
+      <p class="desc">随机单词段落 · 全键盘指法热力图。<br/>表面在打字干活，其实在练指法。</p>
+      <div class="mode-toggle">
+        <button class="mode-btn on" data-mode="net">网络段落</button>
+        <button class="mode-btn" data-mode="local">内置词池</button>
+      </div>
+      <button class="btn-start" id="btn-start">开始练习</button>
+      <p class="hint">物理键盘输入 · Backspace 改错（错误仍计入）<br/>打完最后一个字符结算 · WPM / 错误率 / 每键速度<br/>网络段落拉取失败自动回退内置词池</p>
+    </section>
+
+    <!-- 练习页 -->
+    <section class="screen demo hidden" id="screen-demo">
+      <header class="hud">
+        <div class="hud-left">
+          <p class="ep">工位1分钟 · 番外 · 打字练习</p>
+          <h1>悄悄练打字</h1>
+        </div>
+        <div class="hud-right">
+          <div class="stat">
+            <span class="label">速度</span>
+            <span class="value"><b id="hud-wpm">0</b><i> WPM</i></span>
+          </div>
+          <div class="stat">
+            <span class="label">错误率</span>
+            <span class="value"><b id="hud-err">0</b><i>%</i></span>
+          </div>
+          <div class="stat">
+            <span class="label">已用时</span>
+            <span class="value time" id="hud-time">00:00</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="para-wrap">
+        <p class="para" id="para"></p>
+        <p class="prog"><span id="prog">0 / 0</span><span class="src" id="src"></span></p>
+      </div>
+
+      <div class="kb" id="kb"></div>
+      <p class="tip" id="tip">按任意键开始计时 · 高亮键为下一个目标</p>
+    </section>
+
+    <!-- 结算页 -->
+    <section class="screen result hidden" id="screen-result">
+      <p class="kicker"><a class="kicker" href="../">番外 · 工位1分钟</a></p>
+      <h1><span id="res-wpm">0</span> WPM</h1>
+      <div class="badge" id="res-badge">错误率 0% · 用时 00:00 · 0 字符</div>
+      <div class="kb heat" id="kb-heat"></div>
+      <p class="sum" id="res-slow">最慢键：-</p>
+      <div class="mode-toggle">
+        <button class="mode-btn on" data-mode="net">网络段落</button>
+        <button class="mode-btn" data-mode="local">内置词池</button>
+      </div>
+      <button class="btn-start" id="btn-retry">再来一段</button>
+    </section>
+  </div>
+  <script src="typing.js"></script>
+</body>
+</html>

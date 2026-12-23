@@ -1,0 +1,101 @@
+/* 番外 · 悄悄练打字：桌面全宽自适应（type-stage 解锁 9:16 竖屏锁定），clamp 兼顾手机
+   字符状态：未打灰 / 当前灰+下划线 / 打过全对绿 / 打过曾错红（持久） */
+
+.type-stage { aspect-ratio: auto; height: 100dvh; max-width: 100vw; width: 100%; container-type: normal; }
+.type-stage .screen.hidden { display: none; }
+.type-stage .topbar { height: 3px; }
+.type-stage .kicker { font-size: 13px; letter-spacing: 2px; }
+
+/* 开始 / 结算共享件覆盖 */
+.type-stage .start, .type-stage .result { gap: 16px; padding: 24px; }
+.type-stage .start h1 { font-size: clamp(26px, 4.5vw, 40px); letter-spacing: 1px; }
+.type-stage .start .desc { font-size: 15px; line-height: 1.9; }
+.type-stage .start .hint { font-size: 13px; line-height: 1.8; }
+.type-stage .btn-start { margin-top: 8px; padding: 12px 42px; font-size: 16px; letter-spacing: 1px; }
+.type-stage .result h1 { font-size: clamp(30px, 5vw, 48px); letter-spacing: 1px; }
+.type-stage .result h1 span { color: var(--c); }
+.type-stage .result .badge { font-size: 14px; padding: 8px 22px; }
+.type-stage .result .sum { font-size: 14px; }
+
+/* 练习页：flex 纵向流（HUD → 段落 → 键盘 → 提示） */
+.type-stage .demo { display: flex; flex-direction: column; }
+.type-stage .hud { position: static; padding: 22px 28px 0; align-items: center; }
+.type-stage .hud .ep { font-size: 13px; letter-spacing: 1px; }
+.type-stage .hud h1 { font-size: clamp(18px, 2.4vw, 26px); margin-top: 6px; letter-spacing: 1px; }
+.type-stage .hud-right { gap: 26px; }
+.type-stage .stat { gap: 4px; }
+.type-stage .stat .label { font-size: 12px; }
+.type-stage .stat .value { font-size: clamp(18px, 2.2vw, 26px); }
+.type-stage .stat .value i { font-size: 13px; }
+
+.para-wrap { flex: 1; min-height: 0; margin: 18px 28px 0; overflow: auto; display: flex; flex-direction: column; }
+.para {
+  margin: auto; position: relative; width: 100%; max-width: 64ch;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: clamp(18px, 1.9vw, 26px); line-height: 1.7;
+  color: #9aa2a8; word-break: normal; overflow-wrap: normal;
+}
+.para .word { display: inline-block; }
+.para .ch.sp { margin: 0 .4em; }
+.para .ch.ok { opacity: .45; }
+.para .ch.bad { color: #ff5c7a; opacity: .6; }
+.cursor-bar {
+  position: absolute; height: 2px; background: #cfd8d3; pointer-events: none;
+  transition: left .12s ease, top .12s ease, width .12s ease;
+}
+.prog { margin-top: 10px; font-size: 13px; color: #78828a; font-variant-numeric: tabular-nums; }
+.prog .src { margin-left: 14px; color: #5b656d; }
+
+/* 段落来源切换 */
+.mode-toggle { display: flex; gap: 10px; }
+.mode-btn {
+  padding: 6px 18px; border-radius: 999px; border: 1px solid #ffffff22;
+  background: transparent; color: #78828a; font-size: 13px; font-family: inherit; cursor: pointer;
+}
+.mode-btn.on { border-color: var(--c); color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); }
+
+/* 键盘 */
+.kb { width: min(96vw, 980px); margin: 12px auto 8px; display: flex; flex-direction: column; gap: 8px; }
+.kb .row { display: flex; gap: 8px; justify-content: center; }
+.kb .row.r2 { padding: 0 26px; }
+.kb .row.r3 { padding: 0 60px; }
+.key {
+  flex: 1; height: clamp(42px, 6.5vh, 60px); border-radius: 8px; border: 1px solid #ffffff14;
+  background: #0b0f12; color: #9aa39b; font-size: clamp(14px, 1.6vw, 19px); font-weight: 600;
+  font-family: inherit; cursor: pointer; position: relative;
+  display: flex; align-items: center; justify-content: center;
+  transition: background .12s, color .12s, border-color .12s;
+}
+.key.space { flex: none; width: min(46vw, 420px); font-size: 14px; letter-spacing: 2px; }
+.key.next { border-color: var(--c); color: var(--c); animation: keypulse 1s ease-out infinite; }
+@keyframes keypulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c) 55%, transparent); }
+  100% { box-shadow: 0 0 0 10px transparent; }
+}
+.key.hit, .key.held { background: var(--c); border-color: var(--c); color: #06131a; }
+.key.bad, .key.held.bad { background: #ff5c7a; border-color: #ff5c7a; color: #fff; }
+.key .ms { display: none; position: absolute; right: 6px; bottom: 4px; font-size: 11px; font-style: normal; opacity: .85; }
+
+/* 结算热力键盘 */
+.kb.heat { width: min(92vw, 860px); margin: 4px auto 0; }
+.kb.heat .key { cursor: default; height: clamp(36px, 5.5vh, 50px); background: color-mix(in srgb, var(--heat, #39434a) 26%, #0b0f12); border-color: var(--heat, #39434a); color: #e8edeb; }
+.kb.heat .key .ms { display: block; }
+.kb.heat .key.none { opacity: .38; }
+
+.tip { margin: 0 0 14px; text-align: center; font-size: 13px; color: #5b656d; letter-spacing: .5px; }
+
+/* 窄屏（手机竖屏）保底 */
+@media (max-width: 560px) {
+  .type-stage .hud { padding: 16px 16px 0; }
+  .type-stage .hud .ep { font-size: 10px; letter-spacing: 0; }
+  .type-stage .hud h1 { font-size: 16px; margin-top: 4px; }
+  .type-stage .hud-right { gap: 12px; }
+  .type-stage .stat .label { font-size: 10px; white-space: nowrap; }
+  .type-stage .stat .value { font-size: 16px; }
+  .type-stage .stat .value i { font-size: 11px; }
+  .para-wrap { margin: 12px 16px 0; }
+  .kb .row.r2 { padding: 0 12px; }
+  .kb .row.r3 { padding: 0 28px; }
+  .kb.heat .key { flex-direction: column; gap: 2px; font-size: 12px; }
+  .kb.heat .key .ms { position: static; font-size: 9px; }
+}
