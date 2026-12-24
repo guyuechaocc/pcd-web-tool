@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>悄悄打点云 · 工位1分钟 番外</title>
+  <link rel="icon" type="image/jpeg" href="../../assets/favicon.jpeg?v=255683b7" />
+  <link rel="stylesheet" href="../style.css" />
+  <link rel="stylesheet" href="fps.css" />
+</head>
+<body>
+  <div class="stage fps-stage" id="stage">
+    <div class="glow"></div>
+    <div class="topbar"><i id="topfill"></i></div>
+    <canvas id="game"></canvas>
+
+    <!-- 开始 / 装载页 -->
+    <section class="screen start" id="screen-start">
+      <p class="kicker"><a class="kicker" href="../">工位1分钟 · 番外</a></p>
+      <h1>悄悄打点云 <span>FPS</span></h1>
+      <p class="desc">拖入一份 PCD 点云，第一人称起飞。<br/>打碎体素得分，撞上点云坠机。</p>
+      <div class="drop" id="drop">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M12 12v9"/><path d="m8 17 4-4 4 4"/></svg>
+        <p>拖放 .pcd 文件到此处</p>
+        <button class="btn-pick" id="btn-pick">或点击选择文件</button>
+        <input type="file" id="file" accept=".pcd" hidden />
+        <p class="load-state" id="load-state"></p>
+      </div>
+      <button class="btn-start" id="btn-enter" disabled>进入战场</button>
+      <p class="hint">WASD 移动 · 鼠标转向 · 左键射击<br/>Space 上升 / C 下降 / Shift 冲刺 · Esc 释放鼠标并暂停<br/>撞上点云会坠机 · 3 条命 · 打碎的格子可以穿越</p>
+      <p class="hi">最高分 <b id="start-hi">0</b></p>
+    </section>
+
+    <!-- 游戏页 -->
+    <section class="screen demo hidden" id="screen-play">
+      <header class="hud">
+        <div class="hud-left">
+          <p class="ep" id="hud-file">点云 FPS</p>
+          <h1>悄悄打点云</h1>
+        </div>
+        <div class="hud-right">
+          <div class="stat">
+            <span class="label">分数</span>
+            <span class="value"><b id="hud-score">0</b></span>
+          </div>
+          <div class="stat">
+            <span class="label">连击</span>
+            <span class="value"><b id="hud-combo">×1</b></span>
+          </div>
+          <div class="stat">
+            <span class="label">破坏率</span>
+            <span class="value"><b id="hud-destr">0</b><i>%</i></span>
+          </div>
+          <div class="stat">
+            <span class="label">生命</span>
+            <span class="value lives" id="hud-lives"></span>
+          </div>
+        </div>
+      </header>
+
+      <div class="crosshair" id="crosshair"><i></i><i></i><i></i><i></i></div>
+      <div class="banner-wrap"><div class="banner" id="banner"></div></div>
+      <div class="vignette" id="vignette"></div>
+      <p class="tip" id="tip">WASD 移动 · 左键射击 · Esc 暂停</p>
+    </section>
+
+    <!-- 暂停罩（Esc 释放鼠标后出现） -->
+    <div class="veil hidden" id="veil">
+      <p>已暂停</p>
+      <span>鼠标已释放 · 点击继续返回战场</span>
+      <div class="veil-btns">
+        <button class="btn-start" id="btn-resume">继续</button>
+        <button class="btn-ghost" id="btn-end">结束本局</button>
+        <button class="btn-ghost" id="btn-reload">换个文件</button>
+        <button class="mute" id="btn-mute" aria-label="音效静音切换" aria-pressed="false" title="音效播放中 · 点击静音">
+          <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+          <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- 结算页 -->
+    <section class="screen result hidden" id="screen-result">
+      <p class="kicker"><a class="kicker" href="../">番外 · 工位1分钟</a></p>
+      <h1><span id="res-score">0</span> 分</h1>
+      <div class="badge" id="res-badge">破坏率 0% · 命中率 0% · 用时 00:00</div>
+      <p class="sum" id="res-sum">点云还在，下次打得更准一点。</p>
+      <p class="hi">最高分 <b id="res-hi">0</b><em id="res-new" class="hidden">新纪录！</em></p>
+      <div class="veil-btns">
+        <button class="btn-start" id="btn-retry">再来一局</button>
+        <button class="btn-ghost" id="btn-reload2">换个文件</button>
+      </div>
+      <p class="hint">Enter 快速重开 · M 静音</p>
+    </section>
+  </div>
+  <script type="module" src="fps.js"></script>
+</body>
+</html>
