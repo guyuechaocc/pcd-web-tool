@@ -1,0 +1,65 @@
+/* 番外 · 悄悄弹珠机：博弈 Plinko（Canvas 2D 自写物理）
+   竖版台面正好沿用 ../style.css 的 9:16 舞台锁定（与节拍集一致，cqw/cqh 可用），
+   桌面居中一条机台、手机满屏；DOM 只做 HUD / 加注 / 蓄力条 / 三屏叠层。 */
+
+.pachinko-stage { touch-action: none; user-select: none; -webkit-user-select: none; }
+.pachinko-stage #game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* 开始 / 结算半透明，透出背后 attract 演示台面 */
+.pachinko-stage .start, .pachinko-stage .result { background: #05090cd9; z-index: 6; overflow: auto; }
+.pachinko-stage .hi { font-size: 2.4cqw; color: #78828a; }
+.pachinko-stage .hi b { color: var(--c); font-variant-numeric: tabular-nums; }
+.pachinko-stage .hi em { font-style: normal; color: #ffb02e; margin-left: 1.4cqw; font-weight: 700; }
+.pachinko-stage .hi em.hidden { display: none; }
+
+/* 游戏页：HUD 贴顶，指针事件穿透（蓄力手势落在 stage 上） */
+.pachinko-stage #screen-play { pointer-events: none; }
+.pachinko-stage .hud { top: 2.2cqh; left: 4cqw; right: 4cqw; align-items: center; }
+.pachinko-stage .hud-right { align-items: center; }
+.pachinko-stage .mute { width: 5.6cqw; height: 5.6cqw; pointer-events: auto; }
+.pachinko-stage .banner-wrap { top: 8.8cqh; height: auto; z-index: 5; }
+
+/* 加注行（台面与蓄力条之间）：+1/+10/+100/+1000，可赊账 */
+.bet-row {
+  position: absolute; left: 6cqw; right: 6cqw; bottom: 7.6cqh; z-index: 4;
+  display: flex; align-items: center; justify-content: center; gap: 2cqw;
+}
+.btn-bet {
+  pointer-events: auto; cursor: pointer; font-family: inherit;
+  padding: 1.1cqh 4.2cqw; border-radius: 999px;
+  border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 14%, transparent);
+  color: var(--c); font-size: 2.6cqw; font-weight: 700; letter-spacing: .1cqw;
+  font-variant-numeric: tabular-nums;
+  transition: transform .1s, background .12s;
+}
+.btn-bet:hover { background: color-mix(in srgb, var(--c) 26%, transparent); }
+.btn-bet:active { transform: scale(.94); }
+
+/* 蓄力条 */
+.charge-wrap { position: absolute; left: 6cqw; right: 6cqw; bottom: 1.8cqh; z-index: 4; }
+.charge-hint { text-align: center; font-size: 1.9cqw; color: #5b656d; letter-spacing: .05cqw; margin-bottom: .9cqh; }
+.charge-row { display: flex; align-items: center; gap: 2cqw; }
+.charge-label { font-size: 2.2cqw; color: #78828a; letter-spacing: .2cqw; }
+.charge-track {
+  flex: 1; height: 2.4cqh; border-radius: 999px; overflow: hidden;
+  background: #ffffff14; border: 1px solid #ffffff12;
+}
+.charge-track i { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--c); }
+.charge-pct { font-size: 2.4cqw; color: var(--c); min-width: 8cqw; text-align: right; font-variant-numeric: tabular-nums; }
+.flap-deg { font-size: 2cqw; color: #78828a; min-width: 12cqw; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* 暂停罩 / 按钮组（同 bees 的 veil，单位换 cqw/cqh） */
+.veil {
+  position: absolute; inset: 0; z-index: 8;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2cqh;
+  background: #05090cb8;
+}
+.veil.hidden { display: none; }
+.veil p { font-size: 5cqw; font-weight: 700; letter-spacing: .6cqw; color: var(--c); }
+.veil span { font-size: 2.4cqw; color: #8a949c; }
+.veil-btns { display: flex; align-items: center; gap: 3cqw; flex-wrap: wrap; justify-content: center; margin-top: 1cqh; }
+.btn-ghost {
+  padding: 1.4cqh 5cqw; border-radius: 999px; cursor: pointer;
+  border: 1px solid #ffffff2e; background: none; color: #cfd8d3; font-size: 2.6cqw; font-family: inherit;
+}
+.btn-ghost:hover { border-color: var(--c); color: var(--c); }

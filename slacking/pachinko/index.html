@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>悄悄弹珠机 · 工位1分钟 番外</title>
+  <link rel="icon" type="image/jpeg" href="../../assets/favicon.jpeg?v=255683b7" />
+  <link rel="stylesheet" href="../style.css" />
+  <link rel="stylesheet" href="pachinko.css" />
+</head>
+<body>
+  <div class="stage pachinko-stage" id="stage">
+    <div class="glow"></div>
+    <div class="topbar"><i id="topfill"></i></div>
+    <canvas id="game"></canvas>
+
+    <!-- 开始页 -->
+    <section class="screen start" id="screen-start">
+      <p class="kicker"><a class="kicker" href="../">工位1分钟 · 番外</a></p>
+      <h1>悄悄弹珠机 <span>Plinko</span></h1>
+      <p class="desc">初始 50 珠筹码，可赊账追注：12 槽撒中奖槽，倍率每球结算后重抽。<br/>落槽前都能追注；中奖返 注×倍率，Esc 收手结算净赚（可为负）。</p>
+      <button class="btn-start" id="btn-start">开始 · 抽倍率</button>
+      <p class="hint">按住 Space / 触屏蓄力 · 松开发射<br/>+1/+10/+100/+1000 加注（↑ 键 +1）· 球在飞也能追注<br/>← → 调挡板瞄准 · 没进场掉回退注 · M 静音</p>
+      <p class="hi">最高净赚 <b id="start-hi">0</b> 珠</p>
+    </section>
+
+    <!-- 游戏页 -->
+    <section class="screen demo hidden" id="screen-play">
+      <header class="hud">
+        <div class="hud-left">
+          <p class="ep">工位1分钟 · 番外 · 博弈 Plinko</p>
+          <h1>悄悄弹珠机</h1>
+        </div>
+        <div class="hud-right">
+          <div class="stat">
+            <span class="label">筹码</span>
+            <span class="value"><b id="hud-bank">50</b><i> 珠</i></span>
+          </div>
+          <div class="stat">
+            <span class="label">倍率</span>
+            <span class="value"><b id="hud-mult">×4</b></span>
+          </div>
+          <div class="stat">
+            <span class="label">本注</span>
+            <span class="value"><b id="hud-bet">0</b><i> 珠</i></span>
+          </div>
+          <button class="mute" id="btn-mute" aria-label="音效静音切换" aria-pressed="false" title="音效播放中 · 点击静音">
+            <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+            <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="banner-wrap"><div class="banner" id="banner"></div></div>
+
+      <div class="bet-row">
+        <button class="btn-bet" data-amt="1">+1</button>
+        <button class="btn-bet" data-amt="10">+10</button>
+        <button class="btn-bet" data-amt="100">+100</button>
+        <button class="btn-bet" data-amt="1000">+1000</button>
+      </div>
+
+      <div class="charge-wrap">
+        <p class="charge-hint" id="charge-hint">按住 Space / 触屏蓄力 · 加注可赊账 · 松开发射</p>
+        <div class="charge-row">
+          <span class="charge-label">蓄力</span>
+          <div class="charge-track"><i id="charge-fill"></i></div>
+          <b class="charge-pct" id="charge-pct">0%</b>
+          <span class="flap-deg" id="flap-deg">挡板 45°</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 暂停罩 -->
+    <div class="veil hidden" id="veil">
+      <p>已暂停</p>
+      <span>珠子和注额都停住了 · 收手即结算净赚</span>
+      <div class="veil-btns">
+        <button class="btn-start" id="btn-resume">继续</button>
+        <button class="btn-ghost" id="btn-end">收手结算</button>
+      </div>
+    </div>
+
+    <!-- 结算页 -->
+    <section class="screen result hidden" id="screen-result">
+      <p class="kicker"><a class="kicker" href="../">番外 · 工位1分钟</a> · 净赚</p>
+      <h1><span id="res-score">0</span> 珠</h1>
+      <div class="badge" id="res-badge">发射 0 · 命中 0 · 总赢取 0 · 最高筹码 50</div>
+      <p class="sum" id="res-sum">不输不赢，工位摸鱼的最高境界。</p>
+      <p class="hi">最高净赚 <b id="res-hi">0</b> 珠<em id="res-new" class="hidden">新纪录！</em></p>
+      <div class="veil-btns">
+        <button class="btn-start" id="btn-retry">再来一局</button>
+        <button class="btn-ghost" id="btn-home">返回封面</button>
+      </div>
+      <p class="hint">Enter 快速重开 · M 静音</p>
+    </section>
+  </div>
+  <script src="pachinko.js"></script>
+</body>
+</html>
