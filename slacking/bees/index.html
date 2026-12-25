@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>悄悄打点云 · 工位1分钟 番外</title>
+  <title>悄悄点云空战 · 工位1分钟 番外</title>
   <link rel="icon" type="image/jpeg" href="../../assets/favicon.jpeg?v=255683b7" />
   <link rel="stylesheet" href="../style.css" />
   <link rel="stylesheet" href="fps.css" />
@@ -17,8 +17,8 @@
     <!-- 开始 / 装载页 -->
     <section class="screen start" id="screen-start">
       <p class="kicker"><a class="kicker" href="../">工位1分钟 · 番外</a></p>
-      <h1>悄悄打点云 <span>FPS</span></h1>
-      <p class="desc">拖入一份 PCD 点云，第一人称起飞；没有文件也能直接开始随机场景。<br/>打碎体素得分，撞上点云坠机。</p>
+      <h1>悄悄点云空战 <span>FPS</span></h1>
+      <p class="desc">拖入一份 PCD 点云，第一人称起飞；没有文件也能直接开始随机场景。<br/>打碎体素得分，撞上点云坠机；敌机追猎反击，击坠 +500。</p>
       <div class="drop" id="drop">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M12 12v9"/><path d="m8 17 4-4 4 4"/></svg>
         <p>拖放 .pcd 文件到此处</p>
@@ -40,9 +40,18 @@
           <input type="range" id="cfg-speed" min="0.25" max="4" step="0.25" value="1" />
           <b id="cfg-speed-val">×1</b>
         </label>
+        <label class="opt">
+          <span>敌机</span>
+          <select id="cfg-enemies">
+            <option value="0">0 架 · 纯打云</option>
+            <option value="1" selected>1 架</option>
+            <option value="2">2 架</option>
+            <option value="3">3 架</option>
+          </select>
+        </label>
       </div>
       <button class="btn-start" id="btn-enter">直接开始 · 随机点云</button>
-      <p class="hint">WASD 移动 · 鼠标转向 · 左键射击（小范围爆破）· 右键炸弹（不限数量）<br/>Space 上升 / C 下降 / Shift 冲刺 / Q·E 翻滚 · Esc 释放鼠标并暂停<br/>撞上点云会坠机 · 3 条命 · 打碎的格子可以穿越 · 清空自动结算</p>
+      <p class="hint">WASD 移动 · 鼠标转向 · 左键射击（小范围爆破）· 右键炸弹（不限数量）<br/>Space 上升 / C 下降 / Shift 冲刺 / Q·E 翻滚 · Esc 释放鼠标并暂停<br/>撞上点云会坠机 · 3 条命 · 打碎的格子可以穿越 · 清空自动结算<br/>敌机会追猎反击 · 打爆 40% 击坠 +500 · 击坠 10s 后增援重生 · 点云是挡敌弹的掩体</p>
       <p class="hi">最高分 <b id="start-hi">0</b></p>
     </section>
 
@@ -50,8 +59,8 @@
     <section class="screen demo hidden" id="screen-play">
       <header class="hud">
         <div class="hud-left">
-          <p class="ep" id="hud-file">点云 FPS</p>
-          <h1>悄悄打点云</h1>
+          <p class="ep" id="hud-file">点云缠斗</p>
+          <h1>悄悄点云空战</h1>
         </div>
         <div class="hud-right">
           <div class="stat">
@@ -65,6 +74,14 @@
           <div class="stat">
             <span class="label">破坏率</span>
             <span class="value"><b id="hud-destr">0</b><i>%</i></span>
+          </div>
+          <div class="stat">
+            <span class="label">击坠</span>
+            <span class="value"><b id="hud-enemies">0</b></span>
+          </div>
+          <div class="stat">
+            <span class="label">目标</span>
+            <span class="value"><b id="hud-target">--</b></span>
           </div>
           <div class="stat">
             <span class="label">生命</span>

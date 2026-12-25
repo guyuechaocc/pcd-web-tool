@@ -1,8 +1,9 @@
-/* 番外 · 悄悄打点云：第一人称点云射击（Three.js r185 · vendor 本地拷贝）
+/* 番外 · 悄悄点云空战：第一人称点云射击（Three.js r185 · vendor 本地拷贝）
    PCD 解析复用 viewer 同款 pcd.js + pcd-web-worker.js（原样拷贝，worker 收 File）。
-   命中判定：点云体素化，真实飞行弹体每帧线段 3D-DDA 步进，接触格整格爆散；
-   右键炸弹：投掷弹体，落点球形 AoE 批量爆散（不限数量，降级模式 F 键）；
-   碰撞判定：相机所在体素格 occupied 即坠机（打碎的格子可穿越）。
+   命中判定：点云体素化，真实飞行弹体每帧线段 3D-DDA 步进，接触点小 AoE 爆散；
+   右键炸弹：投掷弹体，落点球形 AoE 批量爆散（不限数量，降级模式 F 键，保留震屏）；
+   敌机：程序化飞机点云，自带局部体素格 + 刚体变换，追猎玩家并反击，破坏 40% 击坠 +500，10s 后重生；
+   碰撞判定：移动线段扫掠球碰撞（半径随点间距自适应），occupied 即坠机（打碎的格子可穿越）。
    视角：Pointer Lock（Esc 原生释放 → 暂停菜单），失败降级右键拖动。
    世界内部系固定（右+X / 前+Y / 上+Z）：PCD 按坐标系预设（默认雷达，语义同 viewer）
    旋转归一化后装载，出生点随之自动成立；多帧回放文件取第 0 帧当静态竞技场。
@@ -16,11 +17,12 @@ const el = {
   topfill: $('topfill'), banner: $('banner'), veil: $('veil'), tip: $('tip'),
   vignette: $('vignette'), crosshair: $('crosshair'),
   score: $('hud-score'), combo: $('hud-combo'), destr: $('hud-destr'),
-  lives: $('hud-lives'), file: $('hud-file'),
+  lives: $('hud-lives'), file: $('hud-file'), enemies: $('hud-enemies'), target: $('hud-target'),
   start: $('screen-start'), play: $('screen-play'), result: $('screen-result'),
   drop: $('drop'), fileInput: $('file'), loadState: $('load-state'),
   btnPick: $('btn-pick'), btnEnter: $('btn-enter'), btnRandom: $('btn-random'),
   cfgFrame: $('cfg-frame'), cfgSpeed: $('cfg-speed'), cfgSpeedVal: $('cfg-speed-val'),
+  cfgEnemies: $('cfg-enemies'),
   cfgSpeed2: $('cfg-speed2'), cfgSpeed2Val: $('cfg-speed2-val'),
   btnResume: $('btn-resume'), btnEnd: $('btn-end'), btnReload: $('btn-reload'),
   btnRetry: $('btn-retry'), btnReload2: $('btn-reload2'), btnMute: $('btn-mute'),
@@ -36,7 +38,11 @@ const VOXEL_DIV = 160;        // 格子尺寸 = 包围盒最长边 / 160
 const MOUSE_SENS = 0.0022;
 const PITCH_LIMIT = 1.5;
 const ROLL_SPEED = 1.75;      // Q/E 按住连续滚转 ≈100°/s
+const ENEMY_KILL_PCT = 40;    // 敌机破坏率阈值：移动靶打满 100% 太难
+const ENEMY_RESPAWN = 10;     // 击坠后重生倒计时（秒，dt 倒数暂停自动冻结）
+const ENEMY_TURN = 1.2;       // 敌机限转向速率 rad/s
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
+const Y_AXIS = new THREE.Vector3(0, 1, 0); // 敌机局部机头方向
 
 let state = 'start';          // start | play | result
 let paused = false;
@@ -49,6 +55,8 @@ let bombsThrown = 0, bombCd = 0, shake = 0, shotSpeed = 60;
 let baseSpeed = 8, diag = 10;
 let baseSpeedAuto = 8, speedMul = 1;
 let roll = 0;                 // 绕视线轴滚转角（Q 逆时针 / E 顺时针）
+let enemies = [], enemyKills = 0, enemyCfg = 1, enemyBulletSpeed = 30;
+try { enemyCfg = THREE.MathUtils.clamp(parseInt(localStorage.getItem('pointfps-enemies') ?? '1', 10) || 0, 0, 3); } catch (e) { /* 隐私模式等 */ }
 let clearTimer = 0;           // 100% 清空后的自动结算延时
 let frameMode = 'radar';      // radar(Z前Y右X上) | right(X前Y左Z上)，语义同 viewer
 let sourceCloud = null;       // 解析后的源数据 { name, fromFile, count, pos, values, rgb, vmin, vmax, meta }
@@ -286,6 +294,7 @@ function updateParticles(dt) {
 /* ---- 弹体池：真实飞行子弹 + 投掷炸弹（每帧 prev→new 线段体素步进，防穿透） ---- */
 const BULLET_COLOR = new THREE.Color(0.55, 1.0, 0.8);
 const BOMB_COLOR = new THREE.Color(1.0, 0.72, 0.28);
+const ENEMY_COLOR = new THREE.Color(1.0, 0.33, 0.2);
 function makeProjectilePool(n, size, maxPx, color, trailColor) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
@@ -311,14 +320,16 @@ function makeProjectilePool(n, size, maxPx, color, trailColor) {
 }
 const bulletPool = makeProjectilePool(24, 0.3, 12, BULLET_COLOR, 0x9fffd8);
 const bombPool = makeProjectilePool(8, 0.8, 18, BOMB_COLOR, 0xffc46b);
+const enemyBulletPool = makeProjectilePool(12, 0.35, 12, ENEMY_COLOR, 0xff9a77);
 const prevPos = new THREE.Vector3();
-function launch(pool, speed) {
+function launchFrom(pool, origin, dir, speed) {
   const b = pool.items[pool.head]; pool.head = (pool.head + 1) % pool.items.length;
   b.active = true; b.dist = 0; b.speed = speed;
-  b.dir.copy(calcDir());
-  b.p.copy(pos).addScaledVector(b.dir, vox.cell * 2);
+  b.dir.copy(dir);
+  b.p.copy(origin).addScaledVector(dir, vox.cell * 2);
   return b;
 }
+function launch(pool, speed) { return launchFrom(pool, pos, calcDir(), speed); }
 function syncPool(pool) {
   const pArr = pool.geo.attributes.position.array;
   const cArr = pool.geo.attributes.aColor.array;
@@ -341,6 +352,32 @@ function syncPool(pool) {
   pool.geo.attributes.position.needsUpdate = true;
   pool.geo.attributes.aColor.needsUpdate = true;
 }
+/* 玩家弹线段 vs 静态云 + 各敌机局部格：取沿线最近命中距离（无命中 -1） */
+const nhA = new THREE.Vector3(), nhDir = new THREE.Vector3(), nhHit = new THREE.Vector3();
+function nearestHit(origin, dir, step) {
+  let best = -1;
+  if (raycastVoxel(vox, origin, dir, step) >= 0) best = hitPoint.distanceTo(origin);
+  for (const e of enemies) {
+    if (!e.alive) continue;
+    nhA.copy(origin).applyMatrix4(e.inv);
+    nhDir.copy(dir).applyQuaternion(e.qInv);
+    if (raycastVoxel(e.vox, nhA, nhDir, step, nhHit) >= 0) {
+      const t = nhHit.distanceTo(nhA);
+      if (best < 0 || t < best) best = t;
+    }
+  }
+  return best;
+}
+/* 线段-点距离（敌弹 vs 玩家球） */
+const segV = new THREE.Vector3(), segW = new THREE.Vector3();
+function segPointDist(a, b, p) {
+  segV.copy(b).sub(a);
+  const L2 = segV.lengthSq();
+  const t = L2 > 0 ? THREE.MathUtils.clamp(segW.copy(p).sub(a).dot(segV) / L2, 0, 1) : 0;
+  segW.copy(a).addScaledVector(segV, t);
+  return segW.distanceTo(p);
+}
+const expHit = new THREE.Vector3();
 function updateProjectiles(dt) {
   for (const b of bulletPool.items) {
     if (!b.active) continue;
@@ -348,8 +385,8 @@ function updateProjectiles(dt) {
     const step = b.speed * dt;
     b.p.addScaledVector(b.dir, step);
     b.dist += step;
-    const key = raycastVoxel(prevPos, b.dir, step);
-    if (key >= 0) { b.active = false; explode(hitPoint, true); } // 左键：接触点小 AoE
+    const t = nearestHit(prevPos, b.dir, step);
+    if (t >= 0) { b.active = false; explode(expHit.copy(prevPos).addScaledVector(b.dir, t), true); }
     else if (b.dist > diag * 2.5) {
       b.active = false; // 飞出射程未命中 → 断连击（不空炸）
       if (combo > 0) { combo = 0; syncHud(); }
@@ -361,18 +398,36 @@ function updateProjectiles(dt) {
     const step = b.speed * dt;
     b.p.addScaledVector(b.dir, step);
     b.dist += step;
-    const key = raycastVoxel(prevPos, b.dir, step);
-    if (key >= 0) { b.active = false; explode(hitPoint); }
+    const t = nearestHit(prevPos, b.dir, step);
+    if (t >= 0) { b.active = false; explode(expHit.copy(prevPos).addScaledVector(b.dir, t)); }
     else if (b.dist > diag * 1.5) { b.active = false; explode(b.p); }
+  }
+  for (const b of enemyBulletPool.items) {
+    if (!b.active) continue;
+    prevPos.copy(b.p);
+    const step = b.speed * dt;
+    b.p.addScaledVector(b.dir, step);
+    b.dist += step;
+    if (invuln <= 0 && segPointDist(prevPos, b.p, pos) < vox.r) {
+      b.active = false;
+      burst(pos, ENEMY_COLOR, 30, vox.cell * 10);
+      die('被敌机击落');
+      continue;
+    }
+    if (raycastVoxel(vox, prevPos, b.dir, step) >= 0) {
+      b.active = false; burst(hitPoint, ENEMY_COLOR, 12, vox.cell * 6); // 云是掩体：敌弹不破坏玩家的云
+    } else if (b.dist > diag * 2.5) b.active = false;
   }
   syncPool(bulletPool);
   syncPool(bombPool);
+  syncPool(enemyBulletPool);
 }
 function clearProjectiles() {
-  for (const pool of [bulletPool, bombPool])
+  for (const pool of [bulletPool, bombPool, enemyBulletPool])
     for (const b of pool.items) b.active = false;
   syncPool(bulletPool);
   syncPool(bombPool);
+  syncPool(enemyBulletPool);
 }
 
 /* ---- PCD 加载：worker 协议 open → full/stream，均只取第 0 帧 ---- */
@@ -459,34 +514,18 @@ function buildCloud(opened, name) {
 /* 坐标系预设（语义同 viewer）：源坐标旋转归一化到内部世界系（右+X / 前+Y / 上+Z）。
    雷达：Z前·Y右·X上 → world=(srcY, srcZ, srcX)；右手：X前·Y左·Z上 → world=(-srcY, srcX, srcZ)。
    归一化后出生点「云外、望中心、头顶是天」对两种预设都自动成立（等价 viewer 各预设 home 机位）。 */
-const FRAME_ROT = {
-  radar: (x, y, z, o) => { o[0] = y; o[1] = z; o[2] = x; },
-  right: (x, y, z, o) => { o[0] = -y; o[1] = x; o[2] = z; },
-};
-const WORLD_ROT = (x, y, z, o) => { o[0] = x; o[1] = y; o[2] = z; }; // 随机场景已在世界系，不旋转
-function installCloud() {
-  const src = sourceCloud;
-  const count = src.count;
-  const rot = src.fromFile ? (FRAME_ROT[frameMode] || FRAME_ROT.radar) : WORLD_ROT;
-  const pos = new Float32Array(count * 3);
+/* 体素化：格子 = 最长边 / div；含自适应碰撞半径 r（稀疏点云防高速隧穿） */
+function buildVox(pos, count, div) {
   const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
-  const o = [0, 0, 0];
-  for (let i = 0; i < count; i++) {
-    rot(src.pos[i * 3], src.pos[i * 3 + 1], src.pos[i * 3 + 2], o);
-    pos[i * 3] = o[0]; pos[i * 3 + 1] = o[1]; pos[i * 3 + 2] = o[2];
+  for (let i = 0; i < count; i++)
     for (let j = 0; j < 3; j++) {
-      if (o[j] < mn[j]) mn[j] = o[j];
-      if (o[j] > mx[j]) mx[j] = o[j];
+      const v = pos[i * 3 + j];
+      if (v < mn[j]) mn[j] = v;
+      if (v > mx[j]) mx[j] = v;
     }
-  }
-  uValueMin.value = src.vmin; uValueMax.value = src.vmax;
-
-  /* 体素化（归一化世界系） */
-  const min = new THREE.Vector3(...mn);
-  const max = new THREE.Vector3(...mx);
+  const min = new THREE.Vector3(...mn), max = new THREE.Vector3(...mx);
   const dims = max.clone().sub(min);
-  diag = Math.max(dims.length(), 1e-3);
-  const cell = Math.max(dims.x, dims.y, dims.z) / VOXEL_DIV || 1;
+  const cell = Math.max(dims.x, dims.y, dims.z) / div || 1;
   const nx = Math.max(1, Math.ceil(dims.x / cell));
   const ny = Math.max(1, Math.ceil(dims.y / cell));
   const nz = Math.max(1, Math.ceil(dims.z / cell));
@@ -500,9 +539,32 @@ function installCloud() {
     if (!arr) { arr = []; cells.set(key, arr); }
     arr.push(i);
   }
-  const spacing = Math.cbrt((max.x - min.x) * (max.y - min.y) * (max.z - min.z) / count);
-  vox = { cell, min, max, nx, ny, nz, cells, destroyed: new Set(), destroyedPoints: 0,
-    r: THREE.MathUtils.clamp(spacing, cell * 0.55, cell * 4) }; // 碰撞半径随点间距自适应：稀疏点云不再被高速穿过
+  const spacing = Math.cbrt(dims.x * dims.y * dims.z / count);
+  return { cell, min, max, nx, ny, nz, cells, destroyed: new Set(), destroyedPoints: 0,
+    r: THREE.MathUtils.clamp(spacing, cell * 0.55, cell * 4) };
+}
+const FRAME_ROT = {
+  radar: (x, y, z, o) => { o[0] = y; o[1] = z; o[2] = x; },
+  right: (x, y, z, o) => { o[0] = -y; o[1] = x; o[2] = z; },
+};
+const WORLD_ROT = (x, y, z, o) => { o[0] = x; o[1] = y; o[2] = z; }; // 随机场景已在世界系，不旋转
+function installCloud() {
+  const src = sourceCloud;
+  const count = src.count;
+  const rot = src.fromFile ? (FRAME_ROT[frameMode] || FRAME_ROT.radar) : WORLD_ROT;
+  const pos = new Float32Array(count * 3);
+  const o = [0, 0, 0];
+  for (let i = 0; i < count; i++) {
+    rot(src.pos[i * 3], src.pos[i * 3 + 1], src.pos[i * 3 + 2], o);
+    pos[i * 3] = o[0]; pos[i * 3 + 1] = o[1]; pos[i * 3 + 2] = o[2];
+  }
+  uValueMin.value = src.vmin; uValueMax.value = src.vmax;
+
+  /* 体素化（归一化世界系） */
+  vox = buildVox(pos, count, VOXEL_DIV);
+  const { min, max } = vox;
+  const dims = max.clone().sub(min);
+  diag = Math.max(dims.length(), 1e-3);
 
   /* 几何与材质 */
   if (cloudPoints) {
@@ -523,11 +585,12 @@ function installCloud() {
   cloudPoints.frustumCulled = false;
   scene.add(cloudPoints);
 
-  uPointSize.value = cell * 0.55;
-  sparkMat.uniforms.uSize.value = cell * 0.5;
+  uPointSize.value = vox.cell * 0.55;
+  sparkMat.uniforms.uSize.value = vox.cell * 0.5;
   shotSpeed = THREE.MathUtils.clamp(diag * 4, 60, 600);
-  bulletPool.mat.uniforms.uSize.value = cell * 1.0;
-  bombPool.mat.uniforms.uSize.value = cell * 1.6;
+  bulletPool.mat.uniforms.uSize.value = vox.cell * 1.0;
+  bombPool.mat.uniforms.uSize.value = vox.cell * 1.6;
+  enemyBulletPool.mat.uniforms.uSize.value = vox.cell * 0.8;
   baseSpeedAuto = Math.min(180, Math.max(3, diag / 6)); // 基础速度 ×3：旧 ×3 手感即新 ×1
   baseSpeed = baseSpeedAuto * speedMul;
   camera.near = diag / 2000;
@@ -642,8 +705,8 @@ function respawn() {
 
 /* ---- 体素射线步进（Amanatides & Woo DDA） ---- */
 const hitPoint = new THREE.Vector3();
-function raycastVoxel(origin, dir, maxDist) {
-  const { cell, min, nx, ny, nz, cells, destroyed } = vox;
+function raycastVoxel(v, origin, dir, maxDist, out = hitPoint) {
+  const { cell, min, nx, ny, nz, cells, destroyed } = v;
   let ix = Math.floor((origin.x - min.x) / cell);
   let iy = Math.floor((origin.y - min.y) / cell);
   let iz = Math.floor((origin.z - min.z) / cell);
@@ -659,7 +722,7 @@ function raycastVoxel(origin, dir, maxDist) {
     if (ix >= 0 && iy >= 0 && iz >= 0 && ix < nx && iy < ny && iz < nz) {
       const key = ix + nx * (iy + ny * iz);
       if (cells.has(key) && !destroyed.has(key)) {
-        hitPoint.copy(origin).addScaledVector(dir, t);
+        out.copy(origin).addScaledVector(dir, t);
         return key;
       }
     }
@@ -670,8 +733,8 @@ function raycastVoxel(origin, dir, maxDist) {
   return -1;
 }
 /* 碰撞：p 周围半径 r 球覆盖的格子里有 occupied 即坠机 */
-function collidesAt(p, r) {
-  const { cell, min, nx, ny, nz, cells, destroyed } = vox;
+function collidesIn(v, p, r) {
+  const { cell, min, nx, ny, nz, cells, destroyed } = v;
   const x0 = Math.floor((p.x - r - min.x) / cell), x1 = Math.floor((p.x + r - min.x) / cell);
   const y0 = Math.floor((p.y - r - min.y) / cell), y1 = Math.floor((p.y + r - min.y) / cell);
   const z0 = Math.floor((p.z - r - min.z) / cell), z1 = Math.floor((p.z + r - min.z) / cell);
@@ -684,6 +747,7 @@ function collidesAt(p, r) {
       }
   return false;
 }
+function collidesAt(p, r) { return collidesIn(vox, p, r); }
 function collides() { return collidesAt(pos, vox.r); }
 
 /* ---- 射击与破坏 ---- */
@@ -703,25 +767,82 @@ function throwBomb() {
   Sfx.lob();
   launch(bombPool, shotSpeed * 0.8);
 }
-/* 整格移除：改 alive、累计破坏点数，返回点数与均色（供粒子取色） */
-function killCell(key) {
-  const idxs = vox.cells.get(key);
-  vox.destroyed.add(key);
-  const alive = aliveAttr.array;
+/* 整格移除：改 alive、累计破坏点数，返回点数与均色（供粒子取色）；静态云与敌机共用 */
+function killCellIn(v, alive, src, key) {
+  const idxs = v.cells.get(key);
+  v.destroyed.add(key);
+  const arr = alive.array;
   let vr = 0, vg = 0, vb = 0, vn = 0;
   for (const i of idxs) {
-    alive[i] = 0;
-    if (cloud.rgb) {
-      vr += cloud.rgb[i * 3]; vg += cloud.rgb[i * 3 + 1]; vb += cloud.rgb[i * 3 + 2];
+    arr[i] = 0;
+    if (src.rgb) {
+      vr += src.rgb[i * 3]; vg += src.rgb[i * 3 + 1]; vb += src.rgb[i * 3 + 2];
     } else {
-      vn += cloud.values[i];
+      vn += src.values[i];
     }
   }
-  vox.destroyedPoints += idxs.length;
-  const color = cloud.rgb
+  v.destroyedPoints += idxs.length;
+  const color = src.rgb
     ? new THREE.Color(vr / idxs.length / 255, vg / idxs.length / 255, vb / idxs.length / 255)
-    : rampColor(THREE.MathUtils.clamp((vn / idxs.length - cloud.vmin) / Math.max(cloud.vmax - cloud.vmin, 1e-6), 0, 1));
+    : rampColor(THREE.MathUtils.clamp((vn / idxs.length - src.vmin) / Math.max(src.vmax - src.vmin, 1e-6), 0, 1));
   return { n: idxs.length, color };
+}
+/* 球形批量 kill：返回破坏格数与逐格中心样本（局部系坐标） */
+function killSphere(v, alive, src, p, R) {
+  const { cell, min, nx, ny, nz, cells, destroyed } = v;
+  const x0 = Math.max(0, Math.floor((p.x - R - min.x) / cell)), x1 = Math.min(nx - 1, Math.floor((p.x + R - min.x) / cell));
+  const y0 = Math.max(0, Math.floor((p.y - R - min.y) / cell)), y1 = Math.min(ny - 1, Math.floor((p.y + R - min.y) / cell));
+  const z0 = Math.max(0, Math.floor((p.z - R - min.z) / cell)), z1 = Math.min(nz - 1, Math.floor((p.z + R - min.z) / cell));
+  const samples = [];
+  let nCells = 0;
+  for (let iz = z0; iz <= z1; iz++)
+    for (let iy = y0; iy <= y1; iy++)
+      for (let ix = x0; ix <= x1; ix++) {
+        const key = ix + nx * (iy + ny * iz);
+        if (!cells.has(key) || destroyed.has(key)) continue;
+        const dx = min.x + (ix + 0.5) * cell - p.x;
+        const dy = min.y + (iy + 0.5) * cell - p.y;
+        const dz = min.z + (iz + 0.5) * cell - p.z;
+        if (dx * dx + dy * dy + dz * dz > R * R) continue;
+        const { color } = killCellIn(v, alive, src, key);
+        nCells++;
+        samples.push({ x: min.x + (ix + 0.5) * cell, y: min.y + (iy + 0.5) * cell, z: min.z + (iz + 0.5) * cell, color });
+      }
+  return { nCells, samples };
+}
+/* 爆破落点：球形 AoE（左键小半径 3 格 / 右键炸弹 8 格），静态云 + 敌机局部格同半径批量爆散 */
+function explode(p, small = false) {
+  const R = vox.cell * (small ? 3 : 8);
+  const st = killSphere(vox, aliveAttr, cloud, p, R);
+  let nCells = st.nCells;
+  const samples = st.samples;
+  for (const e of enemies) {
+    if (!e.alive) continue;
+    enLocal.copy(p).applyMatrix4(e.inv);
+    const re = killSphere(e.vox, e.aliveAttr, e.cloud, enLocal, R);
+    nCells += re.nCells;
+    for (const s of re.samples) {
+      enTmp.set(s.x, s.y, s.z).applyMatrix4(e.obj.matrixWorld); // 样本转回世界系供粒子
+      samples.push({ x: enTmp.x, y: enTmp.y, z: enTmp.z, color: s.color });
+    }
+    if (e.vox.destroyedPoints >= e.count * ENEMY_KILL_PCT / 100) killEnemy(e);
+  }
+  combo = comboT > 0 ? Math.min(combo + 1, 8) : 1;
+  comboT = 2.0;
+  score += 10 * combo * nCells;
+  if (nCells > 0) hitShots++;
+  else combo = 0; // 空炸断连击
+  aliveAttr.needsUpdate = true;
+  for (const e of enemies) e.aliveAttr.needsUpdate = true;
+  burst(p, BOMB_COLOR, small ? 48 : 140, vox.cell * (small ? 10 : 18));
+  for (let i = 0; i < Math.min(small ? 4 : 10, samples.length); i++) {
+    const s = samples[Math.floor(Math.random() * samples.length)];
+    burst(s, s.color, small ? 6 : 10, vox.cell * 10);
+  }
+  if (small) Sfx.hit(); else { Sfx.boom(); shake = 0.3; } // 震屏仅右键大炸弹
+  flashCrosshair();
+  checkMilestones();
+  syncHud();
 }
 function flashCrosshair() {
   el.crosshair.classList.add('hit');
@@ -747,50 +868,155 @@ function checkMilestones() {
     clearTimer = setTimeout(() => { if (state === 'play') endGame(); }, 2000);
   }
 }
-/* 爆破落点：球形 AoE（左键小半径 3 格 / 右键炸弹 8 格），批量爆散，alive 一次上传 */
-function explode(p, small = false) {
-  const { cell, min, nx, ny, nz, cells, destroyed } = vox;
-  const R = cell * (small ? 3 : 8);
-  const x0 = Math.max(0, Math.floor((p.x - R - min.x) / cell)), x1 = Math.min(nx - 1, Math.floor((p.x + R - min.x) / cell));
-  const y0 = Math.max(0, Math.floor((p.y - R - min.y) / cell)), y1 = Math.min(ny - 1, Math.floor((p.y + R - min.y) / cell));
-  const z0 = Math.max(0, Math.floor((p.z - R - min.z) / cell)), z1 = Math.min(nz - 1, Math.floor((p.z + R - min.z) / cell));
-  const keys = [];
-  for (let iz = z0; iz <= z1; iz++)
-    for (let iy = y0; iy <= y1; iy++)
-      for (let ix = x0; ix <= x1; ix++) {
-        const key = ix + nx * (iy + ny * iz);
-        if (!cells.has(key) || destroyed.has(key)) continue;
-        const dx = min.x + (ix + 0.5) * cell - p.x;
-        const dy = min.y + (iy + 0.5) * cell - p.y;
-        const dz = min.z + (iz + 0.5) * cell - p.z;
-        if (dx * dx + dy * dy + dz * dz <= R * R) keys.push(key);
+/* ---- 敌机：程序化飞机点云 + 局部体素格 + 刚体变换；追猎玩家并反击 ---- */
+function genEnemyCloud() {
+  const P = [], C = [];
+  const push = (x, y, z, r, g, b) => { P.push(x, y, z); C.push(r, g, b); };
+  const L = 6, R = 0.55, S = 4.2, chord = 1.1;
+  /* 机身：锥柱，机头 +Y */
+  for (let t = 0; t <= 1.0001; t += 1 / 64) {
+    let rad = R * (1 - 0.75 * t * t);
+    if (t > 0.85) rad *= (1 - t) / 0.15;
+    const y = (t - 0.5) * L;
+    for (let a = 0; a < Math.PI * 2 - 1e-6; a += Math.PI / 10)
+      push(rad * Math.cos(a) + (Math.random() - 0.5) * 0.03, y, rad * Math.sin(a) + (Math.random() - 0.5) * 0.03, 255, 70 + Math.random() * 60, 40);
+  }
+  /* 主翼：薄板 + 轻微上反角 */
+  for (let x = -S; x <= S; x += 0.12)
+    for (let y = -chord / 2; y <= chord / 2; y += 0.12)
+      push(x, y, Math.abs(x) * 0.06 + (Math.random() - 0.5) * 0.04, 230, 60 + Math.random() * 40, 35);
+  /* 垂尾 */
+  for (let y = -L / 2; y <= -L / 2 + 1.2; y += 0.1)
+    for (let z = 0; z <= 1.1; z += 0.1)
+      push((Math.random() - 0.5) * 0.05, y, z, 255, 90, 50);
+  /* 平尾 */
+  for (let x = -1.5; x <= 1.5; x += 0.12)
+    for (let y = -L / 2; y <= -L / 2 + 0.7; y += 0.12)
+      push(x, y, 0.05, 230, 70, 40);
+  return { pos: new Float32Array(P), rgb: new Float32Array(C), count: P.length / 3 };
+}
+function spawnEnemies() {
+  for (const e of enemies) { scene.remove(e.obj); e.geo.dispose(); e.mat.dispose(); }
+  enemies = []; enemyKills = 0;
+  enemyBulletSpeed = THREE.MathUtils.clamp(diag * 0.6, 12, 90);
+  const center = vox.min.clone().add(vox.max).multiplyScalar(0.5);
+  for (let i = 0; i < enemyCfg; i++) {
+    const { pos: lp, rgb, count } = genEnemyCloud();
+    const v = buildVox(lp, count, 48);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(lp, 3));
+    geo.setAttribute('pcdColor', new THREE.BufferAttribute(rgb, 3));
+    const aliveAttr = new THREE.BufferAttribute(new Float32Array(count).fill(1), 1);
+    aliveAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aAlive', aliveAttr);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uPointSize: { value: v.cell * 0.55 }, uScale },
+      vertexShader: matRgb.vertexShader, fragmentShader: matRgb.fragmentShader,
+    });
+    const points = new THREE.Points(geo, mat);
+    points.frustumCulled = false;
+    const obj = new THREE.Object3D();
+    obj.add(points);
+    scene.add(obj);
+    const a = (i / Math.max(1, enemyCfg)) * Math.PI * 2 + 0.7;
+    const sp = center.clone().addScaledVector(new THREE.Vector3(Math.cos(a), Math.sin(a), 0), diag * 0.7);
+    sp.z = center.z + diag * 0.18;
+    const dir = new THREE.Vector3(-Math.sin(a), Math.cos(a), 0);
+    enemies.push({
+      obj, points, geo, mat, aliveAttr, vox: v, count,
+      cloud: { count, rgb, values: null, vmin: 0, vmax: 255 },
+      pos: sp.clone(), spawnPos: sp.clone(), dir: dir.clone(), spawnDir: dir.clone(),
+      speed: diag / 20, fireT: 1.2 + i * 0.9 + Math.random(), alive: true, respawnT: 0,
+      inv: new THREE.Matrix4(), qInv: new THREE.Quaternion(),
+    });
+  }
+  syncHud();
+}
+const enTmp = new THREE.Vector3(), enDesired = new THREE.Vector3(), enAxis = new THREE.Vector3();
+const enCenter = new THREE.Vector3(), enLocal = new THREE.Vector3();
+function updateEnemies(dt) {
+  if (!enemies.length) return;
+  enCenter.copy(vox.min).add(vox.max).multiplyScalar(0.5);
+  for (const e of enemies) {
+    if (!e.alive) {
+      e.respawnT -= dt;
+      if (e.respawnT <= 0) reviveEnemy(e);
+      continue;
+    }
+    enTmp.copy(pos).sub(e.pos);
+    const dist = enTmp.length();
+    if (dist > diag * 0.2) enDesired.copy(enTmp).normalize();
+    else enDesired.crossVectors(enTmp.normalize(), Z_AXIS).normalize(); // 近距环绕，避免直接撞脸
+    enTmp.copy(e.pos).sub(enCenter); enTmp.z = 0;
+    if (enTmp.length() > diag * 1.1) enDesired.addScaledVector(enTmp.normalize(), -1.5); // 边界拉回
+    const zMin = vox.min.z + diag * 0.06, zMax = vox.max.z + diag * 0.3;
+    if (e.pos.z < zMin) enDesired.z += 1.2; else if (e.pos.z > zMax) enDesired.z -= 1.2; // 高度带
+    enDesired.normalize();
+    const ang = e.dir.angleTo(enDesired);
+    if (ang > 1e-5) {
+      enAxis.crossVectors(e.dir, enDesired);
+      if (enAxis.lengthSq() < 1e-10) enAxis.copy(Z_AXIS);
+      enAxis.normalize();
+      e.dir.applyAxisAngle(enAxis, Math.min(ang, ENEMY_TURN * dt)).normalize();
+    }
+    e.pos.addScaledVector(e.dir, e.speed * dt);
+    e.obj.position.copy(e.pos);
+    e.obj.quaternion.setFromUnitVectors(Y_AXIS, e.dir);
+    e.obj.updateMatrixWorld();
+    e.inv.copy(e.obj.matrixWorld).invert();
+    e.qInv.copy(e.obj.quaternion).invert();
+    e.fireT -= dt;
+    if (e.fireT <= 0) {
+      e.fireT = 2.2 + Math.random() * 1.3;
+      if (dist < diag * 1.2) {
+        enTmp.copy(pos).sub(e.pos).normalize();
+        launchFrom(enemyBulletPool, e.pos, enTmp, enemyBulletSpeed);
+        Sfx.shoot();
       }
-  combo = comboT > 0 ? Math.min(combo + 1, 8) : 1;
-  comboT = 2.0;
-  const samples = [];
-  for (const key of keys) {
-    const { color } = killCell(key);
-    score += 10 * combo;
-    const ix = key % nx, iy = Math.floor(key / nx) % ny, iz = Math.floor(key / (nx * ny));
-    samples.push({ x: min.x + (ix + 0.5) * cell, y: min.y + (iy + 0.5) * cell, z: min.z + (iz + 0.5) * cell, color });
+    }
+    if (invuln <= 0) {
+      enLocal.copy(pos).applyMatrix4(e.inv);
+      if (collidesIn(e.vox, enLocal, Math.max(vox.r, e.vox.cell * 0.55))) die('被敌机击落');
+    }
   }
-  if (keys.length > 0) hitShots++;
-  else combo = 0; // 空炸断连击
-  aliveAttr.needsUpdate = true;
-  burst(p, BOMB_COLOR, small ? 48 : 140, cell * (small ? 10 : 18));
-  for (let i = 0; i < Math.min(small ? 4 : 10, samples.length); i++) {
-    const s = samples[Math.floor(Math.random() * samples.length)];
-    burst(s, s.color, small ? 6 : 10, cell * 10);
-  }
-  if (small) Sfx.hit(); else { Sfx.boom(); shake = 0.3; } // 震屏仅右键大炸弹
-  flashCrosshair();
-  checkMilestones();
+}
+function killEnemy(e) {
+  e.alive = false;
+  e.points.visible = false;
+  e.respawnT = ENEMY_RESPAWN;
+  enemyKills++;
+  score += 500;
+  burst(e.pos, ENEMY_COLOR, 120, vox.cell * 16);
+  Sfx.boom();
+  showBanner('敌机击坠 +500', 2200);
+  syncHud();
+}
+/* 击坠 10s 后同槽位满状态复活：不重建 geometry，清破坏态回出生环 */
+function reviveEnemy(e) {
+  e.alive = true;
+  e.points.visible = true;
+  e.aliveAttr.array.fill(1);
+  e.aliveAttr.needsUpdate = true;
+  e.vox.destroyed.clear();
+  e.vox.destroyedPoints = 0;
+  e.pos.copy(e.spawnPos);
+  if (e.pos.distanceTo(pos) < diag * 0.4) // 防贴脸重生：XY 镜像到环对侧，高度保留
+    e.pos.set(enCenter.x * 2 - e.spawnPos.x, enCenter.y * 2 - e.spawnPos.y, e.spawnPos.z);
+  e.dir.copy(e.spawnDir);
+  e.fireT = 1.2 + Math.random();
+  e.respawnT = 0;
+  e.obj.position.copy(e.pos);
+  e.obj.quaternion.setFromUnitVectors(Y_AXIS, e.dir);
+  e.obj.updateMatrixWorld();
+  e.inv.copy(e.obj.matrixWorld).invert();
+  e.qInv.copy(e.obj.quaternion).invert();
+  showBanner('敌机增援进场', 1500);
   syncHud();
 }
 let shootFlashTimer = 0;
 
 /* ---- 坠机 / 结算 ---- */
-function die() {
+function die(cause = '坠机') {
   lives--; invuln = 2.5;
   burst(pos, new THREE.Color(0x2ee6a6), 40, vox.cell * 14);
   Sfx.boom();
@@ -798,7 +1024,7 @@ function die() {
   setTimeout(() => el.vignette.classList.remove('flash'), 120);
   if (lives <= 0) { endGame(); return; }
   respawn();
-  showBanner(`坠机 · 剩余生命 ${lives}`);
+  showBanner(`${cause} · 剩余生命 ${lives}`);
   syncHud();
 }
 function fmtTime(s) {
@@ -821,7 +1047,7 @@ function endGame() {
   const pct = cloud ? (vox.destroyedPoints / cloud.count * 100) : 0;
   const acc = shots ? Math.round(hitShots / shots * 100) : 0;
   el.resScore.textContent = score;
-  el.resBadge.textContent = `破坏率 ${fmtPct(pct)}% · 命中率 ${acc}% · 炸弹 ${bombsThrown} · 用时 ${fmtTime(playTime)}`;
+  el.resBadge.textContent = `破坏率 ${fmtPct(pct)}% · 命中率 ${acc}% · 炸弹 ${bombsThrown} · 击坠 ${enemyKills} · 用时 ${fmtTime(playTime)}`;
   el.resSum.textContent = pct >= 100 ? '整片点云片甲不留，工位传说。'
     : pct >= 75 ? '点云被你打成了筛子，工位传说。'
     : pct >= 25 ? '手感火热，老板已经注意到你的屏幕了。'
@@ -838,8 +1064,29 @@ function syncHud() {
   el.combo.textContent = '×' + Math.max(1, combo);
   const pct = cloud ? vox.destroyedPoints / cloud.count * 100 : 0;
   el.destr.textContent = fmtPct(pct);
+  el.enemies.textContent = String(enemyKills); // 重生机制下击坠为累计数
+  syncTargetHud();
   [...el.lives.children].forEach((s, i) => s.classList.toggle('lost', i >= lives));
   el.topfill.style.width = pct + '%';
+}
+/* 目标位：准星夹角最小存活敌机的破坏率；全灭时显示最近一批增援倒数 */
+const tgtV = new THREE.Vector3();
+function syncTargetHud() {
+  let best = null, bestAng = Infinity;
+  const dir = calcDir();
+  for (const e of enemies) {
+    if (!e.alive) continue;
+    const a = tgtV.copy(e.pos).sub(pos).normalize().angleTo(dir);
+    if (a < bestAng) { bestAng = a; best = e; }
+  }
+  let text;
+  if (best) text = fmtPct(best.vox.destroyedPoints / best.count * 100) + '%';
+  else {
+    let t = Infinity;
+    for (const e of enemies) if (!e.alive && e.respawnT > 0) t = Math.min(t, e.respawnT);
+    text = t < Infinity ? `增援 ${Math.ceil(t)}s` : '--';
+  }
+  if (el.target.textContent !== text) el.target.textContent = text;
 }
 let bannerTimer = 0;
 function showBanner(text, hold = 1600) {
@@ -877,6 +1124,7 @@ function resetRun() {
 function enterGame() {
   if (!cloud) genArena(); // 无文件：现场生成随机竞技场直接开玩
   Sfx.ensure();
+  spawnEnemies();
   resetRun();
   state = 'play';
   paused = false;
@@ -1020,6 +1268,11 @@ el.cfgFrame.addEventListener('change', () => {
 });
 el.cfgSpeed.addEventListener('input', () => setSpeed(+el.cfgSpeed.value));
 el.cfgSpeed2.addEventListener('input', () => setSpeed(+el.cfgSpeed2.value));
+el.cfgEnemies.value = String(enemyCfg);
+el.cfgEnemies.addEventListener('change', () => {
+  enemyCfg = THREE.MathUtils.clamp(+el.cfgEnemies.value || 0, 0, 3);
+  try { localStorage.setItem('pointfps-enemies', String(enemyCfg)); } catch (e) { /* 隐私模式等 */ }
+});
 el.btnRandom.addEventListener('click', genArena);
 
 /* ---- 每帧逻辑 ---- */
@@ -1079,10 +1332,12 @@ function update(dt) {
   if (firing && fireCd <= 0) shoot();
   if ((bombing || keys.has('KeyF')) && bombCd <= 0) throwBomb();
 
+  updateEnemies(dt);
   updateProjectiles(dt);
 
   if (invuln <= 0 && collides()) die();
 
+  syncTargetHud(); // 目标切换随鼠标每帧发生，不能只靠 syncHud
   updateParticles(dt);
 }
 
@@ -1146,6 +1401,24 @@ window.__fpsDebug = {
   get destroyed() { return vox ? vox.destroyedPoints : 0; },
   get playTime() { return playTime; },
   get bombs() { return bombsThrown; },
+  get enemies() { return enemies.map((e) => ({ pos: e.pos.toArray(), destroyed: e.vox.destroyedPoints, count: e.count, alive: e.alive, respawnT: e.respawnT })); },
+  get enemyKills() { return enemyKills; },
+  get enemyBullets() { return enemyBulletPool.items.filter((b) => b.active).length; },
+  setAim(y, p) { yaw = y; pitch = p; }, // 仅冒烟测试跟踪瞄准用
+  setInvuln(v) { invuln = v; }, // 仅冒烟测试隔离敌机火力用
+  hitProbe(step) { return nearestHit(pos, calcDir(), step); }, // 仅诊断：当前视线最近命中距离
+  get enemyLivePoint() { // 仅测试瞄准：敌机首个存活格中心（世界系）——中心被炸空后原点不再可命中
+    const e = enemies[0];
+    if (!e || !e.alive) return null;
+    const { cell, min, nx, ny, cells, destroyed } = e.vox;
+    for (const key of cells.keys()) {
+      if (destroyed.has(key)) continue;
+      const ix = key % nx, iy = Math.floor(key / nx) % ny, iz = Math.floor(key / (nx * ny));
+      enTmp.set(min.x + (ix + 0.5) * cell, min.y + (iy + 0.5) * cell, min.z + (iz + 0.5) * cell).applyMatrix4(e.obj.matrixWorld);
+      return enTmp.toArray();
+    }
+    return null;
+  },
   get keyF() { return keys.has('KeyF'); },
   get bombCd() { return bombCd; },
   get count() { return cloud ? cloud.count : 0; },
