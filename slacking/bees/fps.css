@@ -39,6 +39,20 @@
 .load-state.ok { color: var(--c); }
 .load-state.err { color: #ff7a5d; }
 
+/* 选项行：坐标系下拉 + 速度滑杆（开始页 / 暂停罩共用 .opt） */
+.opts { display: flex; gap: 26px; flex-wrap: wrap; justify-content: center; align-items: center; }
+.opt { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.opt span { font-size: 13px; color: #8a949c; letter-spacing: 1px; }
+.opt b { font-size: 13px; color: var(--c); font-variant-numeric: tabular-nums; min-width: 34px; }
+.opt select {
+  background: #0b0f12; color: #cfd8d3; border: 1px solid #ffffff22; border-radius: 8px;
+  padding: 6px 10px; font-size: 13px; cursor: pointer;
+}
+.opt select:disabled { opacity: .4; cursor: not-allowed; }
+.opt select:not(:disabled):hover { border-color: var(--c); }
+.opt input[type="range"] { width: 130px; accent-color: var(--c); cursor: pointer; }
+.veil-opt { margin-top: 2px; }
+
 /* 游戏页：HUD 贴顶，指针事件穿透（锁定时本来就点不到） */
 .fps-stage #screen-play { pointer-events: none; }
 .fps-stage .hud { top: 14px; left: 18px; right: 18px; align-items: center; }
@@ -59,7 +73,9 @@
 .life.lost { opacity: .15; filter: none; }
 
 /* 准星：四条短线 + 命中闪白 */
-.crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; z-index: 4; }
+.crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; z-index: 4; transition: transform .06s; }
+.crosshair.fire { transform: scale(1.3); }
+.crosshair.fire i { background: #ffffff; box-shadow: 0 0 6px #ffffffcc; }
 .crosshair i { position: absolute; background: #e8edebcc; transition: background .1s; }
 .crosshair i:nth-child(1) { width: 2px; height: 9px; left: -1px; top: -16px; }
 .crosshair i:nth-child(2) { width: 2px; height: 9px; left: -1px; top: 7px; }
