@@ -23,6 +23,7 @@ const el = {
   btnPick: $('btn-pick'), btnEnter: $('btn-enter'), btnRandom: $('btn-random'),
   cfgFrame: $('cfg-frame'), cfgSpeed: $('cfg-speed'), cfgSpeedVal: $('cfg-speed-val'),
   cfgEnemies: $('cfg-enemies'),
+  cfgEnemySpeed: $('cfg-enemy-speed'),
   cfgSpeed2: $('cfg-speed2'), cfgSpeed2Val: $('cfg-speed2-val'),
   btnResume: $('btn-resume'), btnEnd: $('btn-end'), btnReload: $('btn-reload'),
   btnRetry: $('btn-retry'), btnReload2: $('btn-reload2'), btnMute: $('btn-mute'),
@@ -40,9 +41,14 @@ const PITCH_LIMIT = 1.5;
 const ROLL_SPEED = 1.75;      // Q/E 按住连续滚转 ≈100°/s
 const ENEMY_KILL_PCT = 40;    // 敌机破坏率阈值：移动靶打满 100% 太难
 const ENEMY_RESPAWN = 20;     // 击坠后重生倒计时（秒，dt 倒数暂停自动冻结）
-const ENEMY_TURN = 1.2;       // 敌机限转向速率 rad/s
+const ENEMY_TURN_R = 2;       // 最小转弯半径 = 机身长倍数（拉杆速率上限 = v/(R*L)）
+const ENEMY_PITCH_SIN = Math.sin(35 * Math.PI / 180); // 目标俯仰限制 ±35°
+const ENEMY_BANK_CAP = 125 * Math.PI / 180;           // 俯冲转弯坡度帽（升力轴可指向斜下方，不倒飞）
+const ENEMY_ROLL_RATE = 2.5;  // 滚转速率上限 rad/s（压坡度 ~0.4s 建立）
+const ENEMY_FIRE_COS = Math.cos(25 * Math.PI / 180);  // 开火锥角：机头大概正对玩家才发射
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const Y_AXIS = new THREE.Vector3(0, 1, 0); // 敌机局部机头方向
+const X_AXIS = new THREE.Vector3(1, 0, 0); // 敌机局部右翼方向
 
 let state = 'start';          // start | play | result
 let paused = false;
@@ -55,8 +61,9 @@ let bombsThrown = 0, bombCd = 0, shake = 0, shotSpeed = 60;
 let baseSpeed = 8, diag = 10;
 let baseSpeedAuto = 8, speedMul = 1;
 let roll = 0;                 // 绕视线轴滚转角（Q 逆时针 / E 顺时针）
-let enemies = [], enemyKills = 0, enemyCfg = 2, enemyBulletSpeed = 30;
+let enemies = [], enemyKills = 0, enemyCfg = 2, enemyBulletSpeed = 30, enemySpeedMul = 1;
 try { enemyCfg = THREE.MathUtils.clamp(parseInt(localStorage.getItem('pointfps-enemies') ?? '2', 10) || 0, 0, 3); } catch (e) { /* 隐私模式等 */ }
+try { const v = parseFloat(localStorage.getItem('pointfps-enemy-speed')); if ([0.75, 1, 1.5].includes(v)) enemySpeedMul = v; } catch (e) { /* 同上 */ }
 let clearTimer = 0;           // 100% 清空后的自动结算延时
 let frameMode = 'radar';      // radar(Z前Y右X上) | right(X前Y左Z上)，语义同 viewer
 let sourceCloud = null;       // 解析后的源数据 { name, fromFile, count, pos, values, rgb, vmin, vmax, meta }
@@ -869,39 +876,66 @@ function checkMilestones() {
   }
 }
 /* ---- 敌机：程序化飞机点云 + 局部体素格 + 刚体变换；追猎玩家并反击 ---- */
-function genEnemyCloud() {
+function genEnemyCloud(s) {
   const P = [], C = [];
-  const push = (x, y, z, r, g, b) => { P.push(x, y, z); C.push(r, g, b); };
-  const L = 6, R = 0.55, S = 4.2, chord = 1.1;
+  // 设计空间机身 6m，烘焙 ×s（s=diag/60）：炸弹 R 随静态云自适应，飞机同比例缩，相对覆盖率恒定
+  const push = (x, y, z, r, g, b) => { P.push(x * s, y * s, z * s); C.push(r, g, b); };
+  const L = 6, R = 0.55;
+  const radAt = (t) => {
+    let rad = R * (1 - 0.6 * t * t);
+    if (t < 0.1) rad *= 0.75 + 2.5 * t; // 尾喷口收敛
+    if (t > 0.8) rad *= (1 - t) / 0.2;  // 鼻锥更尖
+    return rad;
+  };
   /* 机身：锥柱，机头 +Y */
   for (let t = 0; t <= 1.0001; t += 1 / 64) {
-    let rad = R * (1 - 0.75 * t * t);
-    if (t > 0.85) rad *= (1 - t) / 0.15;
-    const y = (t - 0.5) * L;
+    const rad = radAt(t), y = (t - 0.5) * L;
     for (let a = 0; a < Math.PI * 2 - 1e-6; a += Math.PI / 10)
       push(rad * Math.cos(a) + (Math.random() - 0.5) * 0.03, y, rad * Math.sin(a) + (Math.random() - 0.5) * 0.03, 255, 70 + Math.random() * 60, 40);
   }
-  /* 主翼：薄板 + 轻微上反角 */
-  for (let x = -S; x <= S; x += 0.12)
-    for (let y = -chord / 2; y <= chord / 2; y += 0.12)
-      push(x, y, Math.abs(x) * 0.06 + (Math.random() - 0.5) * 0.04, 230, 60 + Math.random() * 40, 35);
-  /* 垂尾 */
-  for (let y = -L / 2; y <= -L / 2 + 1.2; y += 0.1)
-    for (let z = 0; z <= 1.1; z += 0.1)
-      push((Math.random() - 0.5) * 0.05, y, z, 255, 90, 50);
-  /* 平尾 */
-  for (let x = -1.5; x <= 1.5; x += 0.12)
-    for (let y = -L / 2; y <= -L / 2 + 0.7; y += 0.12)
-      push(x, y, 0.05, 230, 70, 40);
+  /* 座舱盖：背部小椭球点簇 */
+  for (let u = 0; u <= 1.0001; u += 1 / 12) {
+    const cy = 0.3 + u * 1.3, cr = 0.26 * Math.sin(Math.PI * u);
+    const base = radAt((cy + L / 2) / L);
+    for (let a = 0; a <= Math.PI + 1e-6; a += Math.PI / 6)
+      push(cr * Math.cos(a) * 0.8, cy, base * 0.85 + cr * Math.sin(a), 255, 140 + Math.random() * 60, 90);
+  }
+  /* 主翼：后掠切尖三角翼，根弦 2.6 → 尖弦 0.5，微上反 */
+  const S = 3.4;
+  for (let x = -S; x <= S + 1e-6; x += 0.11) {
+    const k = Math.abs(x) / S;
+    const yLe = 0.9 - 2.1 * k, chord = 2.6 - 2.1 * k;
+    for (let y = yLe - chord; y <= yLe + 1e-6; y += 0.11)
+      push(x, y, 0.02 + Math.abs(x) * 0.05 + (Math.random() - 0.5) * 0.04, 230, 60 + Math.random() * 40, 35);
+  }
+  /* 翼尖导弹轨 */
+  for (const sx of [-1, 1])
+    for (let y = -1.8; y <= -1.1; y += 0.1)
+      push(sx * (S + 0.06), y, 0.19, 255, 120, 60);
+  /* 双外倾垂尾：x=±0.55、外倾 20°、后掠切尖 */
+  for (const sx of [-1, 1])
+    for (let h = 0; h <= 1.3 + 1e-6; h += 0.1) {
+      const k = h / 1.3, chord = 1.2 - 0.7 * k, yLe = -1.5 - 0.8 * k;
+      for (let y = yLe - chord; y <= yLe + 1e-6; y += 0.1)
+        push(sx * (0.55 + h * 0.34) + (Math.random() - 0.5) * 0.04, y, 0.3 + h * 0.94, 255, 90, 50);
+    }
+  /* 后掠平尾：展 ±1.7，根弦 1.0 → 尖弦 0.4 */
+  for (let x = -1.7; x <= 1.7 + 1e-6; x += 0.12) {
+    const k = Math.abs(x) / 1.7;
+    const yLe = -1.9 - 0.6 * k, chord = 1.0 - 0.6 * k;
+    for (let y = yLe - chord; y <= yLe + 1e-6; y += 0.12)
+      push(x, y, 0.06, 230, 70, 40);
+  }
   return { pos: new Float32Array(P), rgb: new Float32Array(C), count: P.length / 3 };
 }
 function spawnEnemies() {
   for (const e of enemies) { scene.remove(e.obj); e.geo.dispose(); e.mat.dispose(); }
   enemies = []; enemyKills = 0;
-  enemyBulletSpeed = THREE.MathUtils.clamp(diag * 0.6, 12, 90);
+  enemyBulletSpeed = THREE.MathUtils.clamp(diag * 0.6, diag * 0.2, 90);
   const center = vox.min.clone().add(vox.max).multiplyScalar(0.5);
+  const es = diag / 60;
   for (let i = 0; i < enemyCfg; i++) {
-    const { pos: lp, rgb, count } = genEnemyCloud();
+    const { pos: lp, rgb, count } = genEnemyCloud(es);
     const v = buildVox(lp, count, 48);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(lp, 3));
@@ -922,18 +956,24 @@ function spawnEnemies() {
     const sp = center.clone().addScaledVector(new THREE.Vector3(Math.cos(a), Math.sin(a), 0), diag * 0.7);
     sp.z = center.z + diag * 0.18;
     const dir = new THREE.Vector3(-Math.sin(a), Math.cos(a), 0);
+    obj.position.copy(sp);
+    obj.quaternion.setFromUnitVectors(Y_AXIS, dir); // 初始姿态水平无坡度，与 dir 一致
     enemies.push({
       obj, points, geo, mat, aliveAttr, vox: v, count,
       cloud: { count, rgb, values: null, vmin: 0, vmax: 255 },
       pos: sp.clone(), spawnPos: sp.clone(), dir: dir.clone(), spawnDir: dir.clone(),
-      speed: diag / 20, fireT: 1.2 + i * 0.9 + Math.random(), alive: true, respawnT: 0,
+      speed: diag / 20 * enemySpeedMul, fireT: 1.2 + i * 0.9 + Math.random(), alive: true, respawnT: 0, scale: es,
+      desired: dir.clone(), bank: 0, turnRate: 0, pitchRate: 0, rollRate: 0,
+      mode: 'attack', shots: 0, aimAngle: 180,
       inv: new THREE.Matrix4(), qInv: new THREE.Quaternion(),
     });
   }
   syncHud();
 }
-const enTmp = new THREE.Vector3(), enDesired = new THREE.Vector3(), enAxis = new THREE.Vector3();
+const enTmp = new THREE.Vector3(), enDesired = new THREE.Vector3();
 const enCenter = new THREE.Vector3(), enLocal = new THREE.Vector3();
+const enRight = new THREE.Vector3(), enUp = new THREE.Vector3();
+const enQuat = new THREE.Quaternion();
 function updateEnemies(dt) {
   if (!enemies.length) return;
   enCenter.copy(vox.min).add(vox.max).multiplyScalar(0.5);
@@ -945,34 +985,57 @@ function updateEnemies(dt) {
     }
     enTmp.copy(pos).sub(e.pos);
     const dist = enTmp.length();
-    if (dist > diag * 0.2) enDesired.copy(enTmp).normalize();
-    else enDesired.crossVectors(enTmp.normalize(), Z_AXIS).normalize(); // 近距环绕，避免直接撞脸
+    /* 攻击航段循环：attack 接近开火、过近切 extend 脱离绕回，防锥角门下永久绕圈；
+       脱离点 0.35diag：转弯弧最近接近 ≈14m，不会擦碰玩家 */
+    if (e.mode === 'attack' && dist < diag * 0.35) e.mode = 'extend';
+    else if (e.mode === 'extend' && dist > diag * 0.45) e.mode = 'attack';
+    if (e.mode === 'extend') enDesired.copy(enTmp).normalize().multiplyScalar(-1);
+    else enDesired.copy(enTmp).normalize();
     enTmp.copy(e.pos).sub(enCenter); enTmp.z = 0;
     if (enTmp.length() > diag * 1.1) enDesired.addScaledVector(enTmp.normalize(), -1.5); // 边界拉回
     const zMin = vox.min.z + diag * 0.06, zMax = vox.max.z + diag * 0.3;
     if (e.pos.z < zMin) enDesired.z += 1.2; else if (e.pos.z > zMax) enDesired.z -= 1.2; // 高度带
     enDesired.normalize();
-    const ang = e.dir.angleTo(enDesired);
-    if (ang > 1e-5) {
-      enAxis.crossVectors(e.dir, enDesired);
-      if (enAxis.lengthSq() < 1e-10) enAxis.copy(Z_AXIS);
-      enAxis.normalize();
-      e.dir.applyAxisAngle(enAxis, Math.min(ang, ENEMY_TURN * dt)).normalize();
-    }
+    e.desired.lerp(enDesired, Math.min(1, dt * 3)).normalize(); // 低通：模式切换不跳变
+    e.desired.z = THREE.MathUtils.clamp(e.desired.z, -ENEMY_PITCH_SIN, ENEMY_PITCH_SIN); // 目标俯仰限制
+    e.desired.normalize();
+    /* bank-to-turn 飞控：滚转压坡度（目标坡度 ∝ 水平误差，连续无抖振）→ 拉杆沿升力轴掰机头；
+       坡度帽 125°：目标在下方时升力轴指向斜下方，拉杆即俯冲转弯，升降与转向同一量；
+       横转率 = pitchRate·sin(bank) 涌现，dir ≡ q·Y 恒成立，局部 DDA 刚体语义不破 */
+    const q = e.obj.quaternion;
+    enRight.set(1, 0, 0).applyQuaternion(q);
+    enUp.set(0, 0, 1).applyQuaternion(q);
+    const bank = Math.atan2(enRight.z, enUp.z); // 从姿态实时解算坡度（右翼上为正）
+    e.bank = bank;
+    const psiErr = Math.atan2(e.dir.x * e.desired.y - e.dir.y * e.desired.x, e.dir.x * e.desired.x + e.dir.y * e.desired.y);
+    let bankT = THREE.MathUtils.clamp(psiErr * 2, -ENEMY_BANK_CAP, ENEMY_BANK_CAP);
+    if (Math.abs(psiErr) > 2.6) bankT = Math.sign(bank || 1) * ENEMY_BANK_CAP; // 180° 掉头保持当前坡度方向，防符号抖振
+    const rollRate = THREE.MathUtils.clamp((bankT - bank) * 3, -ENEMY_ROLL_RATE, ENEMY_ROLL_RATE);
+    const wMax = e.speed / (ENEMY_TURN_R * 6 * e.scale); // 拉杆速率上限 → 转弯半径 ≥ 2 倍机身
+    const cosAng = THREE.MathUtils.clamp(e.dir.dot(e.desired), -1, 1);
+    let pitchRate = THREE.MathUtils.clamp(e.desired.dot(enUp) * 2, -wMax, wMax);
+    if (cosAng < -0.98) pitchRate = wMax * 0.5 * Math.sign(bank || 1); // 近 180° 反平行：沿当前坡度拉杆破对称
+    if (e.dir.z > 0.85 && pitchRate > 0) pitchRate *= 0.2; // 极端俯仰软帽
+    if (e.dir.z < -0.85 && pitchRate < 0) pitchRate *= 0.2;
+    enQuat.setFromAxisAngle(Y_AXIS, -rollRate * dt); q.multiply(enQuat); // 绕机头轴滚转
+    enQuat.setFromAxisAngle(X_AXIS, pitchRate * dt); q.multiply(enQuat); // 绕右翼轴拉杆
+    e.dir.copy(Y_AXIS).applyQuaternion(q);
+    e.turnRate = Math.abs(pitchRate); e.pitchRate = pitchRate; e.rollRate = rollRate;
     e.pos.addScaledVector(e.dir, e.speed * dt);
     e.obj.position.copy(e.pos);
-    e.obj.quaternion.setFromUnitVectors(Y_AXIS, e.dir);
     e.obj.updateMatrixWorld();
     e.inv.copy(e.obj.matrixWorld).invert();
-    e.qInv.copy(e.obj.quaternion).invert();
+    e.qInv.copy(q).invert();
+    enTmp.copy(pos).sub(e.pos).normalize();
+    e.aimAngle = THREE.MathUtils.radToDeg(e.dir.angleTo(enTmp));
     e.fireT -= dt;
     if (e.fireT <= 0) {
-      e.fireT = 2.2 + Math.random() * 1.3;
-      if (dist < diag * 1.2) {
-        enTmp.copy(pos).sub(e.pos).normalize();
+      if (dist < diag * 1.2 && e.dir.dot(enTmp) >= ENEMY_FIRE_COS) {
+        e.fireT = 2.2 + Math.random() * 1.3;
+        e.shots++;
         launchFrom(enemyBulletPool, e.pos, enTmp, enemyBulletSpeed);
         Sfx.shoot();
-      }
+      } else e.fireT = 0.25; // 锥角外短重试，不浪费整周期
     }
     if (invuln <= 0) {
       enLocal.copy(pos).applyMatrix4(e.inv);
@@ -1003,6 +1066,8 @@ function reviveEnemy(e) {
   if (e.pos.distanceTo(pos) < diag * 0.4) // 防贴脸重生：XY 镜像到环对侧，高度保留
     e.pos.set(enCenter.x * 2 - e.spawnPos.x, enCenter.y * 2 - e.spawnPos.y, e.spawnPos.z);
   e.dir.copy(e.spawnDir);
+  e.mode = 'attack'; e.bank = 0; e.turnRate = 0; e.pitchRate = 0; e.rollRate = 0;
+  e.desired.copy(e.spawnDir);
   e.fireT = 1.2 + Math.random();
   e.respawnT = 0;
   e.obj.position.copy(e.pos);
@@ -1273,6 +1338,12 @@ el.cfgEnemies.addEventListener('change', () => {
   enemyCfg = THREE.MathUtils.clamp(+el.cfgEnemies.value || 0, 0, 3);
   try { localStorage.setItem('pointfps-enemies', String(enemyCfg)); } catch (e) { /* 隐私模式等 */ }
 });
+el.cfgEnemySpeed.value = String(enemySpeedMul);
+el.cfgEnemySpeed.addEventListener('change', () => {
+  const v = parseFloat(el.cfgEnemySpeed.value);
+  enemySpeedMul = [0.75, 1, 1.5].includes(v) ? v : 1;
+  try { localStorage.setItem('pointfps-enemy-speed', String(enemySpeedMul)); } catch (e) { /* 同上 */ }
+});
 el.btnRandom.addEventListener('click', genArena);
 
 /* ---- 每帧逻辑 ---- */
@@ -1401,8 +1472,11 @@ window.__fpsDebug = {
   get destroyed() { return vox ? vox.destroyedPoints : 0; },
   get playTime() { return playTime; },
   get bombs() { return bombsThrown; },
-  get enemies() { return enemies.map((e) => ({ pos: e.pos.toArray(), destroyed: e.vox.destroyedPoints, count: e.count, alive: e.alive, respawnT: e.respawnT })); },
+  get enemies() { return enemies.map((e) => ({ pos: e.pos.toArray(), dir: e.dir.toArray(), speed: e.speed, destroyed: e.vox.destroyedPoints, count: e.count, alive: e.alive, respawnT: e.respawnT, bank: e.bank, turnRate: e.turnRate, pitchRate: e.pitchRate, rollRate: e.rollRate, mode: e.mode, aimAngle: e.aimAngle, shots: e.shots })); },
   get enemyKills() { return enemyKills; },
+  get enemyScale() { return enemies.length ? enemies[0].scale : 0; },
+  get enemySpeedMul() { return enemySpeedMul; },
+  get diag() { return diag; },
   get enemyBullets() { return enemyBulletPool.items.filter((b) => b.active).length; },
   setAim(y, p) { yaw = y; pitch = p; }, // 仅冒烟测试跟踪瞄准用
   setInvuln(v) { invuln = v; }, // 仅冒烟测试隔离敌机火力用
