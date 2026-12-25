@@ -2,7 +2,7 @@
    PCD 解析复用 viewer 同款 pcd.js + pcd-web-worker.js（原样拷贝，worker 收 File）。
    命中判定：点云体素化，真实飞行弹体每帧线段 3D-DDA 步进，接触点小 AoE 爆散；
    右键炸弹：投掷弹体，落点球形 AoE 批量爆散（不限数量，降级模式 F 键，保留震屏）；
-   敌机：程序化飞机点云，自带局部体素格 + 刚体变换，追猎玩家并反击，破坏 40% 击坠 +500，10s 后重生；
+   敌机：程序化飞机点云，自带局部体素格 + 刚体变换，追猎玩家并反击，破坏 40% 击坠 +500，20s 后重生；
    碰撞判定：移动线段扫掠球碰撞（半径随点间距自适应），occupied 即坠机（打碎的格子可穿越）。
    视角：Pointer Lock（Esc 原生释放 → 暂停菜单），失败降级右键拖动。
    世界内部系固定（右+X / 前+Y / 上+Z）：PCD 按坐标系预设（默认雷达，语义同 viewer）
@@ -39,7 +39,7 @@ const MOUSE_SENS = 0.0022;
 const PITCH_LIMIT = 1.5;
 const ROLL_SPEED = 1.75;      // Q/E 按住连续滚转 ≈100°/s
 const ENEMY_KILL_PCT = 40;    // 敌机破坏率阈值：移动靶打满 100% 太难
-const ENEMY_RESPAWN = 10;     // 击坠后重生倒计时（秒，dt 倒数暂停自动冻结）
+const ENEMY_RESPAWN = 20;     // 击坠后重生倒计时（秒，dt 倒数暂停自动冻结）
 const ENEMY_TURN = 1.2;       // 敌机限转向速率 rad/s
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const Y_AXIS = new THREE.Vector3(0, 1, 0); // 敌机局部机头方向
@@ -55,8 +55,8 @@ let bombsThrown = 0, bombCd = 0, shake = 0, shotSpeed = 60;
 let baseSpeed = 8, diag = 10;
 let baseSpeedAuto = 8, speedMul = 1;
 let roll = 0;                 // 绕视线轴滚转角（Q 逆时针 / E 顺时针）
-let enemies = [], enemyKills = 0, enemyCfg = 1, enemyBulletSpeed = 30;
-try { enemyCfg = THREE.MathUtils.clamp(parseInt(localStorage.getItem('pointfps-enemies') ?? '1', 10) || 0, 0, 3); } catch (e) { /* 隐私模式等 */ }
+let enemies = [], enemyKills = 0, enemyCfg = 2, enemyBulletSpeed = 30;
+try { enemyCfg = THREE.MathUtils.clamp(parseInt(localStorage.getItem('pointfps-enemies') ?? '2', 10) || 0, 0, 3); } catch (e) { /* 隐私模式等 */ }
 let clearTimer = 0;           // 100% 清空后的自动结算延时
 let frameMode = 'radar';      // radar(Z前Y右X上) | right(X前Y左Z上)，语义同 viewer
 let sourceCloud = null;       // 解析后的源数据 { name, fromFile, count, pos, values, rgb, vmin, vmax, meta }
@@ -991,7 +991,7 @@ function killEnemy(e) {
   showBanner('敌机击坠 +500', 2200);
   syncHud();
 }
-/* 击坠 10s 后同槽位满状态复活：不重建 geometry，清破坏态回出生环 */
+/* 击坠 20s 后同槽位满状态复活：不重建 geometry，清破坏态回出生环 */
 function reviveEnemy(e) {
   e.alive = true;
   e.points.visible = true;
@@ -1407,9 +1407,9 @@ window.__fpsDebug = {
   setAim(y, p) { yaw = y; pitch = p; }, // 仅冒烟测试跟踪瞄准用
   setInvuln(v) { invuln = v; }, // 仅冒烟测试隔离敌机火力用
   hitProbe(step) { return nearestHit(pos, calcDir(), step); }, // 仅诊断：当前视线最近命中距离
-  get enemyLivePoint() { // 仅测试瞄准：敌机首个存活格中心（世界系）——中心被炸空后原点不再可命中
-    const e = enemies[0];
-    if (!e || !e.alive) return null;
+  get enemyLivePoint() { // 仅测试瞄准：首个存活敌机的首个存活格中心（世界系）——中心被炸空后原点不再可命中
+    const e = enemies.find((x) => x.alive);
+    if (!e) return null;
     const { cell, min, nx, ny, cells, destroyed } = e.vox;
     for (const key of cells.keys()) {
       if (destroyed.has(key)) continue;
