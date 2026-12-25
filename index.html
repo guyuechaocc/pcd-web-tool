@@ -15,30 +15,37 @@
       display: flex; flex-direction: column; align-items: center;
       padding: 48px 20px 24px;
     }
-    main { width: 100%; max-width: 760px; flex: 1; }
+    main { width: 100%; max-width: 980px; flex: 1; }
     header { text-align: center; margin-bottom: 36px; }
     h1 { font-size: 28px; font-weight: 600; letter-spacing: 0.5px; }
     h1 .accent { color: #2dd4a8; }
     .tagline { margin-top: 10px; font-size: 14px; color: #8a9a93; line-height: 1.7; }
     .tagline .en { display: block; font-size: 12px; }
 
-    .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+    /* category sections: heading + card grid */
+    .cat { margin-bottom: 30px; }
+    .cat-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px; }
+    .cat-head h2 { font-size: 15px; font-weight: 600; letter-spacing: 0.5px; }
+    .cat-head .en { color: #2dd4a8; font-size: 12px; font-weight: 500; }
+    .cat-head::after { content: ''; flex: 1; height: 1px; background: #223029; }
+
+    .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    @media (max-width: 900px) { .cards { grid-template-columns: repeat(2, 1fr); } }
     @media (max-width: 640px) { .cards { grid-template-columns: 1fr; } }
     .card {
-      display: flex; flex-direction: column; padding: 20px;
+      display: flex; flex-direction: column; padding: 18px;
       background: #151d1a; border: 1px solid #223029; border-radius: 8px;
       color: inherit; text-decoration: none;
       transition: border-color 0.15s;
     }
     .card:hover { border-color: #2dd4a8; }
-    .card.wide { grid-column: 1 / -1; }
-    .card h2 { font-size: 17px; font-weight: 600; margin-bottom: 10px; }
-    .card h2 .en { color: #2dd4a8; font-size: 13px; font-weight: 500; margin-left: 6px; }
+    .card h2 { font-size: 16px; font-weight: 600; margin-bottom: 10px; line-height: 1.4; }
+    .card h2 .en { display: block; color: #2dd4a8; font-size: 12px; font-weight: 500; margin-top: 2px; }
     .card p { font-size: 13px; line-height: 1.7; }
     .card p.en { margin-top: 6px; font-size: 12px; color: #8a9a93; }
     .card .go { display: block; margin-top: auto; padding-top: 12px; font-size: 12px; color: #2dd4a8; }
 
-    .models { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
+    .models { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 32px; }
     .models-label { font-size: 12px; color: #8a9a93; margin-right: 4px; }
     .models-label .en { color: #5a6a63; }
     .model-chip {
@@ -61,55 +68,76 @@
     <header>
       <h1>PCD <span class="accent">Web Tool</span></h1>
       <p class="tagline">
-        七个纯静态网页应用：点云查看（PCD / inno_pc）+ 外参标定 + UTC 时间戳转换 + 雷达数据解析 + 雷达 HTTP 命令 + Hex 查看 + 哈希计算。无后端、无打包器。
-        <span class="en">Seven pure-static web apps: point cloud viewing (PCD / inno_pc), extrinsic calibration, UTC timestamp conversion, lidar data parsing, lidar HTTP commands, hex viewing + hash calculation. No backend, no bundler.</span>
+        三类八个纯静态网页应用：点云工具、雷达工具与通用小工具。无后端、无打包器，全部在浏览器本地运行。
+        <span class="en">Eight pure-static web apps in three groups: point cloud tools, lidar tools and general utilities. No backend, no bundler — everything runs locally in the browser.</span>
       </p>
     </header>
 
-    <div class="cards">
-      <a class="card" href="./viewer/">
-        <h2>点云查看<span class="en">PCD Viewer</span></h2>
-        <p>.pcd / .inno_pc 回放、选点测距、着色与过滤。</p>
-        <p class="en">.pcd / .inno_pc playback, picking &amp; measuring, coloring &amp; filters.</p>
-        <span class="go">打开 Open →</span>
-      </a>
-      <a class="card" href="./pcap/">
-        <h2>雷达数据解析<span class="en">Lidar Data Parser</span></h2>
-        <p>pcap / .inno_pc 统计 / 丢包 / 角度表，导出 PCD（pcap 亦可导出 .inno_pc）。</p>
-        <p class="en">pcap / .inno_pc stats / loss / angle tables; PCD export (pcap also exports .inno_pc).</p>
-        <span class="go">打开 Open →</span>
-      </a>
-      <a class="card" href="./calib/">
-        <h2>外参标定<span class="en">Extrinsic Calibration</span></h2>
-        <p>多 PCD 叠加点选、刚体变换求解、残差表、JSON / TXT 导出。</p>
-        <p class="en">Multi-PCD overlay, point pairs, rigid-transform solve, residuals, export.</p>
-        <span class="go">打开 Open →</span>
-      </a>
-      <a class="card" href="./timestamp/">
-        <h2>UTC 时间戳转换<span class="en">Timestamp Converter</span></h2>
-        <p>时间戳 ⇄ 日期双向转换，s / ms / µs / ns，BigInt 纳秒精度。</p>
-        <p class="en">Timestamp ⇄ date, s / ms / µs / ns, BigInt nanosecond precision.</p>
-        <span class="go">打开 Open →</span>
-      </a>
-      <a class="card" href="./hex/">
-        <h2>Hex 查看<span class="en">Hex Viewer</span></h2>
-        <p>任意文件十六进制查看：偏移跳转、字节详情（大小端）、hex / 文本搜索，大文件按需读取。</p>
-        <p class="en">Any-file hex dump: offset jump, byte inspector (endianness), hex / text search, lazy reads for huge files.</p>
-        <span class="go">打开 Open →</span>
-      </a>
-      <a class="card" href="./device/">
-        <h2>雷达 HTTP 命令<span class="en">Lidar Http Commands</span></h2>
-        <p>拼接雷达 HTTP 命令链接（命令自动补全），新标签页直接查看返回。</p>
-        <p class="en">Build lidar HTTP command links with autocomplete; the reply opens in a new tab.</p>
-        <span class="go">打开 Open →</span>
-      </a>
-      <a class="card wide" href="./hash/">
-        <h2>哈希计算<span class="en">Hash Calculator</span></h2>
-        <p>文本 / 文件一次算全 MD5 / SHA-1 / SHA-256 / SHA-384 / SHA-512 摘要，可选 HMAC；hex / Base64 输出，逐行复制。</p>
-        <p class="en">Text / file MD5 + SHA-1 / SHA-256 / SHA-384 / SHA-512 digests in one pass, optional HMAC; hex / Base64 output, per-row copy.</p>
-        <span class="go">打开 Open →</span>
-      </a>
-    </div>
+    <section class="cat">
+      <div class="cat-head"><h2>点云</h2><span class="en">Point Cloud</span></div>
+      <div class="cards">
+        <a class="card" href="./viewer/">
+          <h2>点云查看<span class="en">PCD Viewer</span></h2>
+          <p>.pcd / .inno_pc 回放、选点测距、着色与过滤。</p>
+          <p class="en">.pcd / .inno_pc playback, picking &amp; measuring, coloring &amp; filters.</p>
+          <span class="go">打开 Open →</span>
+        </a>
+        <a class="card" href="./calib/">
+          <h2>外参标定<span class="en">Extrinsic Calibration</span></h2>
+          <p>多 PCD 叠加点选、刚体变换求解、残差表、JSON / TXT 导出。</p>
+          <p class="en">Multi-PCD overlay, point pairs, rigid-transform solve, residuals, export.</p>
+          <span class="go">打开 Open →</span>
+        </a>
+        <a class="card" href="./img2pcd/">
+          <h2>图片转点云<span class="en">Image → PCD</span></h2>
+          <p>图片逐像素转 x y z rgb 原色点云（z = 0，保留原始颜色）；间距 / 透明过滤 / 降采样可调，导出 binary PCD。</p>
+          <p class="en">Pixels → x y z rgb true-color cloud (z = 0, original colors); spacing / alpha skip / decimation options, binary PCD export.</p>
+          <span class="go">打开 Open →</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="cat">
+      <div class="cat-head"><h2>雷达</h2><span class="en">LiDAR</span></div>
+      <div class="cards">
+        <a class="card" href="./pcap/">
+          <h2>雷达数据解析<span class="en">Lidar Data Parser</span></h2>
+          <p>pcap / .inno_pc 统计 / 丢包 / 角度表，导出 PCD（pcap 亦可导出 .inno_pc）。</p>
+          <p class="en">pcap / .inno_pc stats / loss / angle tables; PCD export (pcap also exports .inno_pc).</p>
+          <span class="go">打开 Open →</span>
+        </a>
+        <a class="card" href="./device/">
+          <h2>雷达 HTTP 命令<span class="en">Lidar Http Commands</span></h2>
+          <p>拼接雷达 HTTP 命令链接（命令自动补全），新标签页直接查看返回。</p>
+          <p class="en">Build lidar HTTP command links with autocomplete; the reply opens in a new tab.</p>
+          <span class="go">打开 Open →</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="cat">
+      <div class="cat-head"><h2>通用工具</h2><span class="en">Utilities</span></div>
+      <div class="cards">
+        <a class="card" href="./timestamp/">
+          <h2>UTC 时间戳转换<span class="en">Timestamp Converter</span></h2>
+          <p>时间戳 ⇄ 日期双向转换，s / ms / µs / ns，BigInt 纳秒精度。</p>
+          <p class="en">Timestamp ⇄ date, s / ms / µs / ns, BigInt nanosecond precision.</p>
+          <span class="go">打开 Open →</span>
+        </a>
+        <a class="card" href="./hex/">
+          <h2>Hex 查看<span class="en">Hex Viewer</span></h2>
+          <p>任意文件十六进制查看：偏移跳转、字节详情（大小端）、hex / 文本搜索，大文件按需读取。</p>
+          <p class="en">Any-file hex dump: offset jump, byte inspector (endianness), hex / text search, lazy reads for huge files.</p>
+          <span class="go">打开 Open →</span>
+        </a>
+        <a class="card" href="./hash/">
+          <h2>哈希计算<span class="en">Hash Calculator</span></h2>
+          <p>文本 / 文件一次算全 MD5 / SHA-1 / SHA-256 / SHA-384 / SHA-512 摘要，可选 HMAC；hex / Base64 输出，逐行复制。</p>
+          <p class="en">Text / file MD5 + SHA-1 / SHA-256 / SHA-384 / SHA-512 digests in one pass, optional HMAC; hex / Base64 output, per-row copy.</p>
+          <span class="go">打开 Open →</span>
+        </a>
+      </div>
+    </section>
 
     <!-- Mirrors MODELS in seyond-parser/decoders.js (keep in sync). -->
     <section class="models">

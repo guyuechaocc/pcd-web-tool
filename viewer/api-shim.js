@@ -103,8 +103,13 @@
 
   function pickDefaultPcdColor(meta) {
     const find = (n) => meta.fields.find((f) => f.name.toLowerCase() === n);
-    return (find('intensity') || meta.fields.find((f) => !/^[xyz]$/i.test(f.name)) ||
-            meta.fields[0]).name;
+    const scalar = find('intensity') || meta.fields.find((f) => !/^[xyz]$/i.test(f.name));
+    if (scalar) return scalar.name;
+    // rgb-only cloud (e.g. the img2pcd export): rgb is NOT in meta.fields
+    // (it travels via hasRgb), and coloring by an axis would be meaningless —
+    // open in true color instead
+    if (meta.hasRgb) return 'rgb';
+    return meta.fields[0].name;
   }
 
   function formatPcdValue(v, field) {

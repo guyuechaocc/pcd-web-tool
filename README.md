@@ -1,6 +1,6 @@
 # PCD Web Tool
 
-Pure static web app: **point cloud viewing** (PCD / inno_pc) + **extrinsic calibration** + **UTC timestamp conversion** + **lidar data parsing** (pcap / inno_pc) + **lidar HTTP commands** + **hex viewing** + **hash calculation**. No backend, no bundler, no third-party libraries (except three.js, MIT).
+Pure static web app: **point cloud viewing** (PCD / inno_pc) + **extrinsic calibration** + **UTC timestamp conversion** + **lidar data parsing** (pcap / inno_pc) + **lidar HTTP commands** + **hex viewing** + **hash calculation** + **image → PCD conversion**. No backend, no bundler, no third-party libraries (except three.js, MIT).
 
 ## Try it online
 
@@ -12,6 +12,7 @@ Pure static web app: **point cloud viewing** (PCD / inno_pc) + **extrinsic calib
 - Lidar HTTP commands: https://guyuechaocc.github.io/pcd-web-tool/device/
 - Hex viewer: https://guyuechaocc.github.io/pcd-web-tool/hex/
 - Hash calculator: https://guyuechaocc.github.io/pcd-web-tool/hash/
+- Image → PCD converter: https://guyuechaocc.github.io/pcd-web-tool/img2pcd/
 
 ## Run locally
 
@@ -26,9 +27,10 @@ python3 -m http.server 8080
 # or   http://127.0.0.1:8080/device/
 # or   http://127.0.0.1:8080/hex/
 # or   http://127.0.0.1:8080/hash/
+# or   http://127.0.0.1:8080/img2pcd/
 ```
 
-`calib/`, `timestamp/`, `device/`, `hex/` and `hash/` are **self-contained and can be deployed independently**; `viewer/` and `pcap/` depend on the sibling `seyond-parser/` (inno_pc / pcap parsing library), so keep the directory structure when deploying.
+`calib/`, `timestamp/`, `device/`, `hex/`, `hash/` and `img2pcd/` are **self-contained and can be deployed independently**; `viewer/` and `pcap/` depend on the sibling `seyond-parser/` (inno_pc / pcap parsing library), so keep the directory structure when deploying.
 
 ## Features
 
@@ -61,6 +63,10 @@ Hex dump for **any local file** (choose or drag-drop; nothing is uploaded): clas
 ### hash/ — Hash calculation
 
 MD5 + SHA-1 / SHA-256 / SHA-384 / SHA-512 digests over **text or any local file** (choose or drag-drop; nothing is uploaded), all algorithms computed in one pass with per-row one-click copy. SHA / HMAC use the native Web Crypto API; MD5 is a zero-dependency incremental in-house implementation (RFC 1321) fed in chunks so large files never block the UI. Optional **HMAC-SHA1 / SHA-256 / SHA-384 / SHA-512** with a key input (UTF-8 / hex). Text input accepts UTF-8 or hex bytes (`DE AD BE EF`, spaces / `0x` prefixes allowed); output switches between hex lowercase / uppercase / Base64 without recomputing. Files are read whole into memory with a read + compute progress bar (Web Crypto digest is not streaming), capped at ≈ **2046 MiB** (the browser's single-ArrayBuffer cap, same as the viewer). MD5 / SHA-1 are flagged as broken for security use. Chinese/English UI toggle; zero dependencies, no Worker — works even from `file://`.
+
+### img2pcd/ — Image → PCD conversion
+
+Convert any local image (choose or drag-drop; nothing is uploaded) into a point cloud with fields **x y z rgb**, one point per pixel: the image lies flat in the XY plane (`x = col × spacing`, `y = (H−1−row) × spacing` — flipped so it stands upright in the viewer's Z-up world, `z = 0`), and rgb keeps the **original pixel color** (packed `0xRRGGBB` in a float32 slot, the PCL convention). Options: pixel spacing (meters/pixel, default 0.01), skip fully transparent pixels (alpha = 0), decimation factor (keep 1 of every N pixels, rows and columns). Export is **binary PCD v0.7** (`FIELDS x y z rgb`, float32 little-endian — the same record layout as the pcap page's PCD export, with rgb in place of intensity), downloaded as `<image name>.pcd` and directly openable in `viewer/`, which renders it in **true color** by default. Caps: 64M source pixels / 20M points (the viewer's total-point budget), with clear errors suggesting a smaller image or a larger decimation factor. Chinese/English UI toggle; zero dependencies, no Worker — works even from `file://`.
 
 ### seyond-parser/ — .inno_pc parsing library
 
