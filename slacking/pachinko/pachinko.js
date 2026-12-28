@@ -1,10 +1,12 @@
 /* 番外 · 悄悄弹珠机：博弈 Plinko（Canvas 2D 自写物理，零依赖零资产）
-   点开始随机倍率（2/4/6/8/10），12 槽按倍率撒中奖槽（5/3/2/1/1 个）；
+   点开始随机倍率（2/4/6/8/10），12 槽按倍率撒中奖槽（6/4/3/2/1 个）；
    每球结算后重抽倍率、重撒中奖槽（派彩按发球时倍率）；
    珠子即筹码：初始 50 颗，加注扣珠叠注（+1/+10/+100/+1000，可赊账扣成负数），
    发球前可预堆、落槽前可追注（单球在飞）；中奖返 注×倍率，落空输注；
+   掉回发球槽一律退注重来（不扣筹码、不换面）；
    筹码 ≤0 不自动结束，暂停罩「收手结算」手动收尾，分数 = 净赚（可为负）。
-   右轨蓄力发射 + 可调挡板瞄准中奖槽，固定 1/240s 物理步长防高速穿透。
+   右下角弹簧拉杆下拉蓄力（拉到底满力、松手弹射，待发球随头下沉）+ 顶部固定双圆弧导流；
+   5 排钉对齐 12 槽（奇排去边钉开侧通道），固定 1/240s 物理步长防高速穿透。
    封面 / 结算背后跑 attract 演示珠，页面始终是活的。 */
 'use strict';
 
@@ -17,7 +19,7 @@ const el = {
   start: $('screen-start'), play: $('screen-play'), result: $('screen-result'),
   bank: $('hud-bank'), mult: $('hud-mult'), bet: $('hud-bet'),
   chargeHint: $('charge-hint'), chargeFill: $('charge-fill'), chargePct: $('charge-pct'),
-  flapDeg: $('flap-deg'), btnMute: $('btn-mute'),
+  btnMute: $('btn-mute'),
   startHi: $('start-hi'), resScore: $('res-score'), resBadge: $('res-badge'),
   resSum: $('res-sum'), resHi: $('res-hi'), resNew: $('res-new'),
 };
@@ -29,17 +31,25 @@ const GRAV = 900;               // 虚拟单位/s²
 const DT = 1 / 240;             // 固定物理步长（最高速 1380 → 每步 5.75 < 碰撞半径和）
 const START_BANK = 50;          // 初始筹码（珠）
 const MULTS = [2, 4, 6, 8, 10];
-const WIN_COUNT = { 2: 5, 4: 3, 6: 2, 8: 1, 10: 1 };  // 倍率 → 中奖槽数
+const WIN_COUNT = { 2: 6, 4: 4, 6: 3, 8: 2, 10: 1 };  // 倍率 → 中奖槽数
 const LANE_X = 330;             // 发射轨内墙
-const LANE_TOP = 120;           // 内墙顶端（其上珠子可折入场区）
 const SLOT_N = 12;
 const SLOT_W = LANE_X / SLOT_N;                       // 27.5
 const DIVS = Array.from({ length: SLOT_N + 1 }, (_, k) => k * SLOT_W);
 const SLOT_TOP = 498;
-const FLAP_PX = 360, FLAP_PY = 100, FLAP_LEN = 105;
-const FLAP_MIN = 25, FLAP_MAX = 60, FLAP_DEF = 45;   // 挡板角度（度）
+/* 顶部圆顶：顶墙 + 左右固定 1/4 圆弧（右弧接发射轨出口导左，左弧兜落） */
+const DOME_Y = 40, DOME_R = 70;
+const LANE_TOP = DOME_Y + DOME_R;                     // 110 内墙顶端与右弧相接
+const ARC_L = { cx: DOME_R, cy: LANE_TOP, r: DOME_R, a0: Math.PI, a1: Math.PI * 1.5 };
+const ARC_R = { cx: VW - DOME_R, cy: LANE_TOP, r: DOME_R, a0: -Math.PI / 2, a1: 0 };
+const ARC_REST = 0.5;           // 圆弧径向恢复系数（另加切向摩擦耗能）
+/* 右下角弹簧拉杆：固定横梁锚点 + 拉伸弹簧 + 拉杆头（下拉=弹簧伸长，松手弹射） */
+const KNOB_X = 345, GRAB_R = 26;
+const LEVER_ANCHOR = 496;                            // 固定横梁 y
+const HEAD_Y0 = 516, HEAD_TRAVEL = 36, HEAD_H = 10;  // 拉杆头 rest / 行程 / 高
+const PULL_MIN = 0.06;          // 松手低于此视为取消，不发射
+const PULL_RATE = 1 / 0.9;      // Space 按住渐拉满速度（/s）
 const V_MIN = 950, V_MAX = 1380;                     // 发射初速范围
-const CHARGE_T = 0.85;          // 蓄力单程时间（到顶折返，考时机）
 const FIRE_CD = 0.22;
 const GREEN = '#2ee6a6', GOLD = '#ffb02e', RED = '#ff5c7a';
 
@@ -60,8 +70,8 @@ let bankroll = START_BANK, bet = 0;
 let mult = 4, winSlots = new Set();
 let totalWon = 0, shots = 0, wins = 0, peak = START_BANK;
 let clock = 0;
-let charging = false, chargeT = 0, power = 0, cooldown = 0;
-let flapDeg = FLAP_DEF;
+let pulling = false, pull = 0, pullKey = false, cooldown = 0;
+let leverVis = 0, leverV = 0;   // 旋钮视觉位置（弹簧回弹）
 let balls = [], particles = [], floats = [];
 let shake = 0, attractT = 0.4;
 let bannerText = '', bannerUntil = -1;
@@ -116,6 +126,7 @@ const Sfx = (() => {
       return muted;
     },
     launch() { tone('square', 180, 760, 0.18, 0.1); hiss(0.12, 0.08, 900, 'highpass'); },
+    lever(p) { tone('triangle', 300 + p * 420, 320 + p * 420, 0.03, 0.05); },
     bet(n) {
       const f = 520 + (n >= 1000 ? 300 : n >= 100 ? 200 : n >= 10 ? 100 : 0);
       tone('triangle', f, f + 180, 0.06, 0.08);
@@ -142,12 +153,15 @@ const Sfx = (() => {
   };
 })();
 
-/* ---- 台面几何 ---- */
+/* ---- 台面几何：5 排钉对齐 12 槽（偶排隔板 / 奇排槽心去边钉开侧通道） ---- */
 const pegs = [];
-for (let row = 0; row < 10; row++) {
-  const y = 150 + row * 32;
-  const off = (row % 2) ? 18 : 0;
-  for (let x = 20 + off; x <= 312; x += 36) pegs.push({ x, y, r: 4, flash: 0 });
+for (let row = 0; row < 5; row++) {
+  const y = 190 + row * 60;
+  if (row % 2 === 0) {
+    for (let k = 1; k < SLOT_N; k++) pegs.push({ x: k * SLOT_W, y, r: 4.5, flash: 0 });
+  } else {
+    for (let k = 1; k < SLOT_N - 1; k++) pegs.push({ x: (k + 0.5) * SLOT_W, y, r: 4.5, flash: 0 });
+  }
 }
 
 /* 随机倍率 + 撒中奖槽 */
@@ -180,6 +194,31 @@ function segHit(b, ax, ay, bx, by, pad, rest) {
   return 0;
 }
 
+/* ---- 碰撞：圆-弧（球约束在弧内，径向反射 + 切向摩擦耗能） ---- */
+function arcHit(b, a, rest) {
+  const dx = b.x - a.cx, dy = b.y - a.cy;
+  const d = Math.hypot(dx, dy);
+  if (d < 1e-6) return 0;
+  let ang = Math.atan2(dy, dx);
+  while (ang < a.a0) ang += Math.PI * 2;
+  while (ang > a.a0 + Math.PI * 2) ang -= Math.PI * 2;
+  if (ang > a.a1) return 0;
+  const R = a.r - BALL_R;
+  if (d <= R) return 0;
+  b.x = a.cx + (dx / d) * R; b.y = a.cy + (dy / d) * R;
+  const nx = -dx / d, ny = -dy / d;      // 指向圆心的内法向
+  const vn = b.vx * nx + b.vy * ny;
+  if (vn < 0) {
+    b.vx -= (1 + rest) * vn * nx;
+    b.vy -= (1 + rest) * vn * ny;
+    const tx = -ny, ty = nx;             // 切向摩擦：沿弧滑动损耗
+    const vt = b.vx * tx + b.vy * ty;
+    b.vx -= vt * 0.2 * tx; b.vy -= vt * 0.2 * ty;
+    return -vn;
+  }
+  return 0;
+}
+
 /* ---- 筹码 / 发射 / 结算 ---- */
 function addBet(n = 1) {
   if (state !== 'play' || paused || balls.length > 1) return;
@@ -192,7 +231,7 @@ function launch(pow) {
   if (state !== 'play' || paused || balls.length > 0) return;
   if (bet <= 0) { bankroll--; bet = 1; }   // 空注发射自动押 1（可赊账）
   const v = V_MIN + (V_MAX - V_MIN) * pow;
-  balls.push({ x: 345, y: 543, vx: 0, vy: -v, entered: false, slowT: 0, life: 0, trail: [] });
+  balls.push({ x: 345, y: HEAD_Y0 + pow * HEAD_TRAVEL - HEAD_H / 2 - BALL_R, vx: 0, vy: -v, slowT: 0, life: 0, trail: [] });
   shots++;
   Sfx.launch();
 }
@@ -200,7 +239,7 @@ function launch(pow) {
 function attractLaunch() {
   if (balls.length >= 6) return;
   const v = V_MIN + (V_MAX - V_MIN) * (0.25 + Math.random() * 0.7);
-  balls.push({ x: 345, y: 543, vx: 0, vy: -v, entered: false, slowT: 0, life: 0, trail: [] });
+  balls.push({ x: 345, y: HEAD_Y0 - HEAD_H / 2 - BALL_R, vx: 0, vy: -v, slowT: 0, life: 0, trail: [] });
 }
 
 function burst(x, y, color, n, spd) {
@@ -239,44 +278,34 @@ function resolveSlot(b, i) {
   banner(`新倍率 ×${mult} · ${winSlots.size} 个中奖槽`, 2.5);
 }
 
-/* 掉回发射轨：进场过 = 输注（结算重抽）；没进场 = 退注不扣（不换面） */
+/* 掉回发球槽：一律退注不扣、不重抽，拉杆重来 */
 function drain(b, i) {
   balls.splice(i, 1);
   if (state !== 'play') return;
-  const stake = bet; bet = 0;
-  if (b.entered) {
-    floatText(b.x > LANE_X ? 345 : b.x, 520, '-' + stake, RED, 13);
-    Sfx.miss();
-    rollBoard();
-    banner(`新倍率 ×${mult} · ${winSlots.size} 个中奖槽`, 2.5);
-  } else {
-    bankroll += stake; shots--;
-    Sfx.refund();
-    floatText(345, 520, '退注', '#78828a', 11);
-  }
+  bankroll += bet; bet = 0; shots--;
+  Sfx.refund();
+  floatText(345, 520, '退注 · 重来', '#78828a', 11);
 }
 
 /* ---- 物理步进 ---- */
 function stepPhysics(dt) {
-  const fa = flapDeg * Math.PI / 180;
-  const fx2 = FLAP_PX - Math.cos(fa) * FLAP_LEN, fy2 = FLAP_PY - Math.sin(fa) * FLAP_LEN;
-
   for (let i = balls.length - 1; i >= 0; i--) {
     const b = balls[i];
     b.life += dt;
     b.vy += GRAV * dt;
     b.x += b.vx * dt; b.y += b.vy * dt;
 
-    /* 外墙 / 发射轨内墙 / 底 */
+    /* 外墙 / 顶墙 / 发射轨内墙 / 底 */
     let imp = 0;
-    imp = Math.max(imp, segHit(b, 0, 0, 0, VH, 0, 0.5));
-    imp = Math.max(imp, segHit(b, 0, 0, VW, 0, 0, 0.5));
-    imp = Math.max(imp, segHit(b, VW, 0, VW, VH, 0, 0.5));
+    imp = Math.max(imp, segHit(b, 0, LANE_TOP, 0, VH, 0, 0.5));
+    imp = Math.max(imp, segHit(b, VW, LANE_TOP, VW, VH, 0, 0.5));
+    imp = Math.max(imp, segHit(b, DOME_R, DOME_Y, VW - DOME_R, DOME_Y, 0, 0.5));
     imp = Math.max(imp, segHit(b, LANE_X, LANE_TOP, LANE_X, VH, 0, 0.5));
     imp = Math.max(imp, segHit(b, 0, VH, LANE_X, VH, 0, 0.4));
     imp = Math.max(imp, segHit(b, LANE_X, VH, VW, VH, 0, 0.4));
-    /* 顶部挡板（可调角度） */
-    imp = Math.max(imp, segHit(b, FLAP_PX, FLAP_PY, fx2, fy2, 3, 0.9));
+    /* 顶部固定双圆弧导流 */
+    imp = Math.max(imp, arcHit(b, ARC_L, ARC_REST));
+    imp = Math.max(imp, arcHit(b, ARC_R, ARC_REST));
     /* 槽隔板 */
     for (let k = 1; k < SLOT_N; k++) {
       imp = Math.max(imp, segHit(b, DIVS[k], SLOT_TOP, DIVS[k], VH, 2.5, 0.35));
@@ -298,9 +327,6 @@ function stepPhysics(dt) {
       }
     }
     if (imp > 60 && state === 'play') Sfx.wall(imp);
-
-    /* 入场标记（越过内墙顶端进入场区才算用掉这颗注） */
-    if (!b.entered && b.x < LANE_X - 2 && b.y < LANE_TOP) b.entered = true;
 
     /* 卡珠自救：低速超时随机弹一下 */
     const sp = Math.hypot(b.vx, b.vy);
@@ -339,6 +365,15 @@ function rr(x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
+}
+
+function drawBall(x, y) {
+  const g = ctx.createRadialGradient(x - 2.5, y - 2.5, 1, x, y, BALL_R);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#9fb8ad');
+  ctx.fillStyle = g;
+  ctx.shadowColor = GREEN; ctx.shadowBlur = 10;
+  ctx.beginPath(); ctx.arc(x, y, BALL_R, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
 }
 
 function draw() {
@@ -382,11 +417,14 @@ function draw() {
   /* 墙体 / 隔板 */
   ctx.strokeStyle = '#ffffff2a'; ctx.lineWidth = 2; ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(0, 0); ctx.lineTo(0, VH);
-  ctx.moveTo(0, 0); ctx.lineTo(VW, 0);
-  ctx.moveTo(VW, 0); ctx.lineTo(VW, VH);
+  ctx.moveTo(0, LANE_TOP); ctx.lineTo(0, VH);
+  ctx.moveTo(VW, LANE_TOP); ctx.lineTo(VW, VH);
+  ctx.moveTo(DOME_R, DOME_Y); ctx.lineTo(VW - DOME_R, DOME_Y);
   ctx.moveTo(LANE_X, LANE_TOP); ctx.lineTo(LANE_X, VH);
   ctx.stroke();
+  /* 顶部固定双圆弧 */
+  ctx.beginPath(); ctx.arc(ARC_L.cx, ARC_L.cy, DOME_R, Math.PI, Math.PI * 1.5); ctx.stroke();
+  ctx.beginPath(); ctx.arc(ARC_R.cx, ARC_R.cy, DOME_R, -Math.PI / 2, 0); ctx.stroke();
   for (let k = 1; k < SLOT_N; k++) {
     ctx.strokeStyle = '#2a343a'; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.moveTo(DIVS[k], SLOT_TOP); ctx.lineTo(DIVS[k], VH); ctx.stroke();
@@ -407,23 +445,37 @@ function draw() {
   }
   ctx.shadowBlur = 0;
 
-  /* 顶部可调挡板 */
+  /* 右下角弹簧拉杆：固定横梁 + 拉伸弹簧 + 拉杆头（下拉=伸长，松手弹射） */
   {
-    const fa = flapDeg * Math.PI / 180;
-    const fx = FLAP_PX - Math.cos(fa) * FLAP_LEN, fy = FLAP_PY - Math.sin(fa) * FLAP_LEN;
-    ctx.strokeStyle = GOLD; ctx.lineWidth = 6; ctx.lineCap = 'round';
-    ctx.shadowColor = GOLD; ctx.shadowBlur = 8;
-    ctx.beginPath(); ctx.moveTo(FLAP_PX, FLAP_PY); ctx.lineTo(fx, fy); ctx.stroke();
+    const hy = HEAD_Y0 + leverVis * HEAD_TRAVEL;
+    /* 固定横梁（锚点，不动） */
+    ctx.fillStyle = '#39434a';
+    rr(332, LEVER_ANCHOR - 4, 26, 6, 2); ctx.fill();
+    ctx.fillStyle = '#4a555c';
+    ctx.beginPath(); ctx.arc(335, LEVER_ANCHOR - 1, 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(355, LEVER_ANCHOR - 1, 1.5, 0, Math.PI * 2); ctx.fill();
+    /* 弹簧：横梁底 → 拉杆头顶，下拉时线圈伸开 */
+    const y0 = LEVER_ANCHOR + 2, y1 = hy - HEAD_H / 2;
+    const coils = 7, amp = 6;
+    ctx.strokeStyle = pulling ? GREEN : '#4a555c'; ctx.lineWidth = 2;
+    ctx.shadowColor = GREEN; ctx.shadowBlur = pulling ? 6 : 0;
+    ctx.beginPath(); ctx.moveTo(KNOB_X, y0);
+    for (let i = 1; i < coils * 2; i++) {
+      ctx.lineTo(KNOB_X + (i % 2 ? amp : -amp), y0 + (y1 - y0) * (i / (coils * 2)));
+    }
+    ctx.lineTo(KNOB_X, y1); ctx.stroke();
     ctx.shadowBlur = 0;
-    ctx.fillStyle = GOLD;
-    ctx.beginPath(); ctx.arc(FLAP_PX - 2, FLAP_PY, 3.5, 0, Math.PI * 2); ctx.fill();
-  }
-
-  /* 发射柱塞（蓄力时压缩） */
-  {
-    const top = 546 + (charging ? power * 7 : 0);
-    ctx.fillStyle = charging ? GREEN : '#39434a';
-    rr(337, top, 16, 558 - top, 3); ctx.fill();
+    /* 拉杆头 */
+    ctx.fillStyle = pulling ? GREEN : '#4a555c';
+    ctx.shadowColor = GREEN; ctx.shadowBlur = pulling ? 10 : 0;
+    rr(KNOB_X - 9, hy - HEAD_H / 2, 18, HEAD_H, 4); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#0b0f12'; ctx.lineWidth = 1.5;   // 防滑纹
+    for (const dx of [-4, 0, 4]) {
+      ctx.beginPath(); ctx.moveTo(KNOB_X + dx, hy - 3); ctx.lineTo(KNOB_X + dx, hy + 3); ctx.stroke();
+    }
+    /* 待发球坐在拉杆头上，随拉下沉 */
+    if (state === 'play' && balls.length === 0 && !paused) drawBall(KNOB_X, y1 - BALL_R);
   }
 
   /* 珠子：拖尾 + 本体 */
@@ -433,12 +485,7 @@ function draw() {
       ctx.fillStyle = `rgba(46,230,166,${a * 0.16})`;
       ctx.beginPath(); ctx.arc(t.x, t.y, BALL_R * a * 0.8, 0, Math.PI * 2); ctx.fill();
     }
-    const g = ctx.createRadialGradient(b.x - 2.5, b.y - 2.5, 1, b.x, b.y, BALL_R);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#9fb8ad');
-    ctx.fillStyle = g;
-    ctx.shadowColor = GREEN; ctx.shadowBlur = 10;
-    ctx.beginPath(); ctx.arc(b.x, b.y, BALL_R, 0, Math.PI * 2); ctx.fill();
-    ctx.shadowBlur = 0;
+    drawBall(b.x, b.y);
   }
 
   /* 粒子 */
@@ -473,12 +520,11 @@ function syncHud() {
   el.bet.style.color = bet > 0 ? GREEN : '';
   const health = state === 'play' ? clamp(bankroll / peak * 100, 0, 100) : 0;
   el.topfill.style.width = health + '%';
-  el.chargeFill.style.width = (charging ? power * 100 : 0) + '%';
-  setText(el.chargePct, 'pct', Math.round(charging ? power * 100 : 0) + '%');
-  setText(el.flapDeg, 'flap', '挡板 ' + Math.round(flapDeg) + '°');
+  el.chargeFill.style.width = (pulling ? pull * 100 : 0) + '%';
+  setText(el.chargePct, 'pct', Math.round(pulling ? pull * 100 : 0) + '%');
   const hint = balls.length > 0
     ? '球在飞 · 落槽前可追注 · Esc 收手结算'
-    : '按住 Space / 触屏蓄力 · 加注可赊账 · 松开发射';
+    : '下拉拉杆蓄力 · 拉到底满力 · 松手发射';
   setText(el.chargeHint, 'hint', hint);
   if (clock < bannerUntil) {
     setText(el.banner, 'banner', bannerText);
@@ -495,8 +541,7 @@ function startGame() {
   bankroll = START_BANK; bet = 0;
   totalWon = 0; shots = 0; wins = 0; peak = START_BANK;
   clock = 0; cooldown = 0;
-  charging = false; chargeT = 0; power = 0;
-  flapDeg = FLAP_DEF;
+  pulling = false; pull = 0; pullKey = false; ptrId = null;
   banner(`本局 ×${mult} · ${winSlots.size} 个中奖槽`, 3);
   state = 'play'; paused = false;
   el.start.classList.add('hidden');
@@ -507,7 +552,7 @@ function startGame() {
 }
 
 function finish() {
-  state = 'result'; paused = false; charging = false;
+  state = 'result'; paused = false; pulling = false; pull = 0; pullKey = false;
   bankroll += bet; bet = 0; balls = [];   // 收手：未结算的注退回筹码
   const net = bankroll - START_BANK;
   attractT = 0.6;
@@ -530,7 +575,7 @@ function finish() {
 }
 
 function goHome() {
-  state = 'start'; paused = false; charging = false;
+  state = 'start'; paused = false; pulling = false; pull = 0; pullKey = false;
   balls = []; bet = 0;
   attractT = 0.4;
   el.play.classList.add('hidden');
@@ -543,40 +588,36 @@ function goHome() {
 function setPaused(v) {
   if (state !== 'play') return;
   paused = v;
-  charging = false; chargeT = 0;
+  pulling = false; pull = 0; pullKey = false; ptrId = null;
   el.veil.classList.toggle('hidden', !v);
 }
 
-/* ---- 蓄力 / 发射输入 ---- */
-function beginCharge() {
+/* ---- 拉杆蓄力 / 发射输入 ---- */
+function beginPull() {
   if (state !== 'play' || paused || balls.length > 0) return;
-  charging = true; chargeT = 0; power = 0;
+  pulling = true; pull = 0;
 }
 function release() {
-  if (!charging) return;
-  charging = false;
-  if (state === 'play' && !paused && cooldown <= 0) launch(Math.max(0.06, power));
-  cooldown = FIRE_CD;
-  chargeT = 0; power = 0;
+  if (!pulling) return;
+  pulling = false; pullKey = false;
+  if (pull >= PULL_MIN && state === 'play' && !paused && cooldown <= 0) {
+    launch(pull);
+    cooldown = FIRE_CD;
+  }
+  pull = 0;
 }
 
-const keys = new Set();
 addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
     e.preventDefault();
     if (e.repeat) return;
-    if (state === 'play' && !paused) beginCharge();
+    if (state === 'play' && !paused) { beginPull(); pullKey = true; }  // 按住渐拉满
     else if (state === 'start' || state === 'result') startGame();
     return;
   }
   if (e.code === 'ArrowUp' || e.code === 'KeyW') {
     e.preventDefault();
     addBet();                     // 允许长按连加
-    return;
-  }
-  if (e.code === 'ArrowLeft' || e.code === 'ArrowRight' || e.code === 'KeyA' || e.code === 'KeyD') {
-    e.preventDefault();
-    keys.add(e.code);
     return;
   }
   if (e.code === 'KeyM') { toggleMute(); return; }
@@ -589,33 +630,51 @@ addEventListener('keydown', (e) => {
   }
 });
 addEventListener('keyup', (e) => {
-  if (e.code === 'Space') { release(); return; }
-  keys.delete(e.code);
+  if (e.code === 'Space') release();
 });
 
-/* 触屏 / 鼠标：按住蓄力，横向拖动调挡板，松开发射 */
-let ptrId = null, ptrStartX = 0, ptrStartDeg = FLAP_DEF;
+/* 触屏 / 鼠标：抓住右下角旋钮上下拖动 = 拉杆，松手发射 */
+let ptrId = null, ptrStartY = 0, ptrPull0 = 0;
+function toVirtual(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (e.clientX - r.left - ox) / scale, y: (e.clientY - r.top - oy) / scale };
+}
+function knobHit(v) {
+  const ky = HEAD_Y0 + leverVis * HEAD_TRAVEL;
+  return Math.hypot(v.x - KNOB_X, v.y - ky) <= GRAB_R;
+}
 stage.addEventListener('pointerdown', (e) => {
   if (state !== 'play' || paused) return;
   if (e.target.closest('button')) return;
-  ptrId = e.pointerId; ptrStartX = e.clientX; ptrStartDeg = flapDeg;
-  beginCharge();
+  if (!knobHit(toVirtual(e))) return;
+  ptrId = e.pointerId; ptrStartY = e.clientY; ptrPull0 = 0;
+  beginPull();
+  pullKey = false;
+  canvas.style.cursor = 'grabbing';
   try { stage.setPointerCapture(e.pointerId); } catch (err) { /* 旧浏览器 */ }
   e.preventDefault();
 });
 stage.addEventListener('pointermove', (e) => {
-  if (e.pointerId !== ptrId || !charging) return;
-  const w = stage.clientWidth || 1;
-  flapDeg = clamp(ptrStartDeg + (e.clientX - ptrStartX) / w * 90, FLAP_MIN, FLAP_MAX);
+  if (e.pointerId === ptrId && pulling) {
+    const p = clamp(ptrPull0 + (e.clientY - ptrStartY) / scale / HEAD_TRAVEL, 0, 1);
+    if (Math.floor(p * 10) !== Math.floor(pull * 10)) Sfx.lever(p);
+    pull = p;
+    return;
+  }
+  if (ptrId === null && state === 'play' && !paused) {
+    canvas.style.cursor = knobHit(toVirtual(e)) ? 'grab' : '';
+  }
 });
 stage.addEventListener('pointerup', (e) => {
   if (e.pointerId !== ptrId) return;
   ptrId = null;
+  canvas.style.cursor = '';
   release();
 });
 stage.addEventListener('pointercancel', (e) => {
   if (e.pointerId !== ptrId) return;
-  ptrId = null; charging = false; chargeT = 0; power = 0;
+  ptrId = null; pulling = false; pull = 0; pullKey = false;
+  canvas.style.cursor = '';
 });
 
 /* ---- 按钮 ---- */
@@ -644,7 +703,7 @@ el.btnMute.title = Sfx.muted ? '音效已静音 · 点击开启' : '音效播放
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && state === 'play' && !paused) setPaused(true);
 });
-addEventListener('blur', () => { keys.clear(); charging = false; chargeT = 0; power = 0; });
+addEventListener('blur', () => { pulling = false; pull = 0; pullKey = false; ptrId = null; });
 
 /* ---- 主循环：固定步长物理 + 每帧渲染 ---- */
 let lastTs = performance.now(), acc = 0;
@@ -654,17 +713,13 @@ function frame(ts) {
   lastTs = ts;
   if (paused) { draw(); return; }
 
-  /* 挡板键盘微调 */
-  if (keys.has('ArrowLeft') || keys.has('KeyA')) flapDeg = clamp(flapDeg - 45 * dt, FLAP_MIN, FLAP_MAX);
-  if (keys.has('ArrowRight') || keys.has('KeyD')) flapDeg = clamp(flapDeg + 45 * dt, FLAP_MIN, FLAP_MAX);
-
   if (state === 'play') {
     clock += dt;
     cooldown -= dt;
-    if (charging) {
-      chargeT += dt;
-      const p = (chargeT / CHARGE_T) % 2;
-      power = p < 1 ? p : 2 - p;   // 三角波：到顶折返，考时机
+    if (pulling && pullKey) {
+      const p = Math.min(1, pull + PULL_RATE * dt);   // Space 按住渐拉满
+      if (Math.floor(p * 10) !== Math.floor(pull * 10)) Sfx.lever(p);
+      pull = p;
     }
     /* 可赊账：筹码 ≤0 不自动结束，只有暂停罩「收手结算」才收尾 */
   } else {
@@ -672,7 +727,6 @@ function frame(ts) {
     attractT -= dt;
     if (attractT <= 0 && balls.length < 6) {
       attractT = 1.15;
-      flapDeg = FLAP_MIN + Math.random() * (FLAP_MAX - FLAP_MIN);
       attractLaunch();
     }
   }
@@ -681,6 +735,12 @@ function frame(ts) {
   let n = 0;
   while (acc >= DT && n < 16) { stepPhysics(DT); acc -= DT; n++; }
   if (n >= 16) acc = 0;
+
+  /* 拉杆旋钮弹簧：跟随 pull，松手回弹带过冲 */
+  const leverTarget = pulling ? pull : 0;
+  leverV += (leverTarget - leverVis) * 260 * dt;
+  leverV *= Math.exp(-12 * dt);
+  leverVis = clamp(leverVis + leverV * dt, -0.08, 1.05);
 
   /* 拖尾 / 粒子 / 飘字 / 闪光衰减 */
   for (const b of balls) {

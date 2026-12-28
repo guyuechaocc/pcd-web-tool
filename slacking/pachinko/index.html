@@ -18,9 +18,9 @@
     <section class="screen start" id="screen-start">
       <p class="kicker"><a class="kicker" href="../">工位1分钟 · 番外</a></p>
       <h1>悄悄弹珠机 <span>Plinko</span></h1>
-      <p class="desc">初始 50 珠筹码，可赊账追注：12 槽撒中奖槽，倍率每球结算后重抽。<br/>落槽前都能追注；中奖返 注×倍率，Esc 收手结算净赚（可为负）。</p>
+      <p class="desc">初始 50 珠筹码，可赊账追注：顶部双圆弧导流，12 槽撒中奖槽，倍率每球结算后重抽。<br/>下拉拉杆发球，落槽前都能追注；中奖返 注×倍率，掉回发球槽退注重来。</p>
       <button class="btn-start" id="btn-start">开始 · 抽倍率</button>
-      <p class="hint">按住 Space / 触屏蓄力 · 松开发射<br/>+1/+10/+100/+1000 加注（↑ 键 +1）· 球在飞也能追注<br/>← → 调挡板瞄准 · 没进场掉回退注 · M 静音</p>
+      <p class="hint">下拉右下角拉杆蓄力 · 拉到底满力 · 松手发射<br/>Space 按住渐拉满 · +1/+10/+100/+1000 加注（↑ 键 +1）<br/>球在飞也能追注 · 掉回发球槽退注重来 · M 静音</p>
       <p class="hi">最高净赚 <b id="start-hi">0</b> 珠</p>
     </section>
 
@@ -61,12 +61,11 @@
       </div>
 
       <div class="charge-wrap">
-        <p class="charge-hint" id="charge-hint">按住 Space / 触屏蓄力 · 加注可赊账 · 松开发射</p>
+        <p class="charge-hint" id="charge-hint">下拉拉杆蓄力 · 拉到底满力 · 松手发射</p>
         <div class="charge-row">
-          <span class="charge-label">蓄力</span>
+          <span class="charge-label">力度</span>
           <div class="charge-track"><i id="charge-fill"></i></div>
           <b class="charge-pct" id="charge-pct">0%</b>
-          <span class="flap-deg" id="flap-deg">挡板 45°</span>
         </div>
       </div>
     </section>

@@ -46,7 +46,6 @@
 }
 .charge-track i { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--c); }
 .charge-pct { font-size: 2.4cqw; color: var(--c); min-width: 8cqw; text-align: right; font-variant-numeric: tabular-nums; }
-.flap-deg { font-size: 2cqw; color: #78828a; min-width: 12cqw; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* 暂停罩 / 按钮组（同 bees 的 veil，单位换 cqw/cqh） */
 .veil {
