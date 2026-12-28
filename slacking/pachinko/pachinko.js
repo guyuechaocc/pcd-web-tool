@@ -39,17 +39,19 @@ const DIVS = Array.from({ length: SLOT_N + 1 }, (_, k) => k * SLOT_W);
 const SLOT_TOP = 498;
 /* 顶部圆顶：顶墙 + 左右固定 1/4 圆弧（右弧接发射轨出口导左，左弧兜落） */
 const DOME_Y = 40, DOME_R = 70;
-const LANE_TOP = DOME_Y + DOME_R;                     // 110 内墙顶端与右弧相接
-const ARC_L = { cx: DOME_R, cy: LANE_TOP, r: DOME_R, a0: Math.PI, a1: Math.PI * 1.5 };
-const ARC_R = { cx: VW - DOME_R, cy: LANE_TOP, r: DOME_R, a0: -Math.PI / 2, a1: 0 };
-const ARC_REST = 0.5;           // 圆弧径向恢复系数（另加切向摩擦耗能）
+const WALL_TOP = DOME_Y + DOME_R;                   // 110 外墙/圆弧接点
+const LANE_TOP = 130;                               // 内墙顶低于接点：弱球从墙顶上方越过，不撞端点帽
+const ARC_L = { cx: DOME_R, cy: WALL_TOP, r: DOME_R, a0: Math.PI, a1: Math.PI * 1.5 };
+const ARC_R = { cx: VW - DOME_R, cy: WALL_TOP, r: DOME_R, a0: -Math.PI / 2, a1: 0 };
+const ARC_REST = 0.5;           // 右弧径向恢复系数（另加切向摩擦耗能）
+const ARC_L_REST = 0.6;         // 左弧恢复系数：送回左中区但保留落点散布
 /* 右下角弹簧拉杆：固定横梁锚点 + 拉伸弹簧 + 拉杆头（下拉=弹簧伸长，松手弹射） */
 const KNOB_X = 345, GRAB_R = 26;
 const LEVER_ANCHOR = 496;                            // 固定横梁 y
 const HEAD_Y0 = 516, HEAD_TRAVEL = 36, HEAD_H = 10;  // 拉杆头 rest / 行程 / 高
-const PULL_MIN = 0.06;          // 松手低于此视为取消，不发射
+const PULL_MIN = 0;             // 任何松手都发球；点按=最弱球=退注，误触无代价
 const PULL_RATE = 1 / 0.9;      // Space 按住渐拉满速度（/s）
-const V_MIN = 950, V_MAX = 1380;                     // 发射初速范围
+const V_MIN = 880, V_MAX = 1380;                     // 下限保证点按也够顶：全区间无死区，弱拉落右
 const FIRE_CD = 0.22;
 const GREEN = '#2ee6a6', GOLD = '#ffb02e', RED = '#ff5c7a';
 
@@ -230,7 +232,7 @@ function addBet(n = 1) {
 function launch(pow) {
   if (state !== 'play' || paused || balls.length > 0) return;
   if (bet <= 0) { bankroll--; bet = 1; }   // 空注发射自动押 1（可赊账）
-  const v = V_MIN + (V_MAX - V_MIN) * pow;
+  const v = V_MIN + (V_MAX - V_MIN) * pow * pow;   // 二次曲线：低力度段放大分辨率（弱拉落右）
   balls.push({ x: 345, y: HEAD_Y0 + pow * HEAD_TRAVEL - HEAD_H / 2 - BALL_R, vx: 0, vy: -v, slowT: 0, life: 0, trail: [] });
   shots++;
   Sfx.launch();
@@ -238,7 +240,7 @@ function launch(pow) {
 
 function attractLaunch() {
   if (balls.length >= 6) return;
-  const v = V_MIN + (V_MAX - V_MIN) * (0.25 + Math.random() * 0.7);
+  const v = V_MIN + (V_MAX - V_MIN) * Math.pow(0.05 + Math.random() * 0.95, 2);
   balls.push({ x: 345, y: HEAD_Y0 - HEAD_H / 2 - BALL_R, vx: 0, vy: -v, slowT: 0, life: 0, trail: [] });
 }
 
@@ -297,14 +299,14 @@ function stepPhysics(dt) {
 
     /* 外墙 / 顶墙 / 发射轨内墙 / 底 */
     let imp = 0;
-    imp = Math.max(imp, segHit(b, 0, LANE_TOP, 0, VH, 0, 0.5));
-    imp = Math.max(imp, segHit(b, VW, LANE_TOP, VW, VH, 0, 0.5));
+    imp = Math.max(imp, segHit(b, 0, WALL_TOP, 0, VH, 0, 0.5));
+    imp = Math.max(imp, segHit(b, VW, WALL_TOP, VW, VH, 0, 0.5));
     imp = Math.max(imp, segHit(b, DOME_R, DOME_Y, VW - DOME_R, DOME_Y, 0, 0.5));
     imp = Math.max(imp, segHit(b, LANE_X, LANE_TOP, LANE_X, VH, 0, 0.5));
     imp = Math.max(imp, segHit(b, 0, VH, LANE_X, VH, 0, 0.4));
     imp = Math.max(imp, segHit(b, LANE_X, VH, VW, VH, 0, 0.4));
     /* 顶部固定双圆弧导流 */
-    imp = Math.max(imp, arcHit(b, ARC_L, ARC_REST));
+    imp = Math.max(imp, arcHit(b, ARC_L, ARC_L_REST));
     imp = Math.max(imp, arcHit(b, ARC_R, ARC_REST));
     /* 槽隔板 */
     for (let k = 1; k < SLOT_N; k++) {
@@ -319,8 +321,8 @@ function stepPhysics(dt) {
       b.x = p.x + nx * R; b.y = p.y + ny * R;
       const vn = b.vx * nx + b.vy * ny;
       if (vn < 0) {
-        b.vx -= 1.55 * vn * nx; b.vy -= 1.55 * vn * ny;
-        const j = (Math.random() - 0.5) * 24;
+        b.vx -= 1.35 * vn * nx; b.vy -= 1.35 * vn * ny;
+        const j = (Math.random() - 0.5) * 14;
         b.vx += -ny * j; b.vy += nx * j;
         p.flash = 0.25;
         if (state === 'play') Sfx.peg(-vn);
@@ -390,7 +392,7 @@ function draw() {
   ctx.strokeStyle = '#ffffff1c'; ctx.lineWidth = 1.5; ctx.stroke();
   /* 发射轨底色 */
   ctx.fillStyle = '#080c0f';
-  ctx.fillRect(LANE_X, LANE_TOP, VW - LANE_X, VH - LANE_TOP);
+  ctx.fillRect(LANE_X, WALL_TOP, VW - LANE_X, VH - WALL_TOP);
   /* 轨道上行箭头 */
   ctx.strokeStyle = '#2ee6a62e'; ctx.lineWidth = 2; ctx.lineCap = 'round';
   for (const y of [460, 380, 300, 220]) {
@@ -417,8 +419,8 @@ function draw() {
   /* 墙体 / 隔板 */
   ctx.strokeStyle = '#ffffff2a'; ctx.lineWidth = 2; ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(0, LANE_TOP); ctx.lineTo(0, VH);
-  ctx.moveTo(VW, LANE_TOP); ctx.lineTo(VW, VH);
+  ctx.moveTo(0, WALL_TOP); ctx.lineTo(0, VH);
+  ctx.moveTo(VW, WALL_TOP); ctx.lineTo(VW, VH);
   ctx.moveTo(DOME_R, DOME_Y); ctx.lineTo(VW - DOME_R, DOME_Y);
   ctx.moveTo(LANE_X, LANE_TOP); ctx.lineTo(LANE_X, VH);
   ctx.stroke();
@@ -524,7 +526,7 @@ function syncHud() {
   setText(el.chargePct, 'pct', Math.round(pulling ? pull * 100 : 0) + '%');
   const hint = balls.length > 0
     ? '球在飞 · 落槽前可追注 · Esc 收手结算'
-    : '下拉拉杆蓄力 · 拉到底满力 · 松手发射';
+    : '下拉拉杆蓄力 · 轻拉落右 重拉扫左 · 松手发射';
   setText(el.chargeHint, 'hint', hint);
   if (clock < bannerUntil) {
     setText(el.banner, 'banner', bannerText);
